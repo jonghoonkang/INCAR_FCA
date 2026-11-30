@@ -26,30 +26,28 @@ BEGIN
 
     if @P_Save_YN = 1
     BEGIN
-        SELECT
-            'NG' AS RESULT,
-            @ErrNum AS ErrNo,
-            @ErrSeverity AS ErrSevr,
-            @ErrState AS ErrStat,
-            @ErrLine AS ErrLine,
-            @ErrProc AS ErrProc,
-            @ErrMsg AS errMsg;
-        -- [TODO] insert error
+        SELECT  'NG' AS RESULT,
+                @ErrNum AS ErrNo,
+                @ErrSeverity AS ErrSevr,
+                @ErrState AS ErrStat,
+                @ErrLine AS ErrLine,
+                @ErrProc AS ErrProc,
+                @ErrMsg AS errMsg;
+                -- [TODO] insert error
     END
     ELSE
     BEGIN
         IF @ErrNum IS NOT NULL
         BEGIN
-            SELECT
-                'NG' AS RESULT,
-                @ErrNum AS ECODE,
-                CONCAT(
-                    N'[Procedure: ', @ErrProc,
-                    N' | State: ', @ErrState,
-                    N' | Line: ', @ErrLine,
-                    N' | No: ', @ErrNum, 
-                    N'] ', @ErrMsg
-                ) AS MESSAGE;
+            SELECT  'NG' AS RESULT,
+                    @ErrNum AS ECODE,
+                    CONCAT(
+                        N'[Procedure: ', @ErrProc,
+                        N' | State: ', @ErrState,
+                        N' | Line: ', @ErrLine,
+                        N' | No: ', @ErrNum, 
+                        N'] ', @ErrMsg
+                    ) AS MESSAGE;
         END
         ELSE
         BEGIN
@@ -80,7 +78,7 @@ BEGIN
         USING (SELECT @P_Group_CD AS Group_CD) AS S
         ON (T.Group_CD = S.Group_CD)
         WHEN MATCHED THEN
-            UPDATE SET 
+            UPDATE SET
                 Group_NM    = @P_Group_NM,
                 Description = @P_Description,
                 Use_YN      = @P_Use_YN,
@@ -101,18 +99,17 @@ GO
 IF OBJECT_ID('dbo.USP_GET_GROUP_COMM_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_GROUP_COMM_CODE;
 GO
 CREATE PROCEDURE dbo.USP_GET_GROUP_COMM_CODE
-    --@P_Group_CD     VARCHAR(10) = NULL
     @P_Keyword  VARCHAR(50) = '',
     @P_Use_YN   CHAR(1)     = ''
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT Group_CD, Group_NM, Use_YN, Description
-          FROM dbo.TB_GROUP_COMM_CODE
+        SELECT  Group_CD, Group_NM, Use_YN, Description
+          FROM  dbo.TB_GROUP_COMM_CODE
          --WHERE (Group_CD = @P_Group_CD OR @P_Group_CD IS NULL);
-         WHERE (@P_Keyword = '' OR Group_CD LIKE '%' + @P_Keyword + '%' OR Group_NM LIKE '%' + @P_Keyword + '%')
-           AND (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
+         WHERE  (@P_Keyword = '' OR Group_CD LIKE '%' + @P_Keyword + '%' OR Group_NM LIKE '%' + @P_Keyword + '%')
+           AND  (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
         ORDER BY Group_CD ASC;
     END TRY
     BEGIN CATCH
@@ -175,10 +172,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT Group_CD, Code, Name, Disp_NO, Value1, Value2, Value3, Use_YN, Description
-          FROM dbo.TB_COMM_CODE
-         WHERE (Group_CD = @P_Group_CD)
-           AND (Code = @P_Code OR ISNULL(@P_Code, '') = '')
+        SELECT  Group_CD, Code, Name, Disp_NO, Value1, Value2, Value3, Use_YN, Description
+          FROM  dbo.TB_COMM_CODE
+         WHERE  (Group_CD = @P_Group_CD)
+           AND  (Code = @P_Code OR ISNULL(@P_Code, '') = '')
          ORDER BY Disp_NO, Code;
     END TRY
     BEGIN CATCH
@@ -244,14 +241,13 @@ AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT Model_CD, Model_NM, Model_Type, Color_CD, Model_Revision, 
-               CONVERT(VARCHAR(19), Effective_From_DT, 120) AS Effective_From_DT,
-               CONVERT(VARCHAR(19), Effective_To_DT, 120)   AS Effective_To_DT,
-               Use_YN, Description
-          FROM dbo.TB_MODEL M
-         --WHERE (Model_CD = @P_Model_CD OR @P_Model_CD IS NULL);
-         WHERE (@P_Keyword = '' OR Model_CD LIKE '%' + @P_Keyword + '%' OR Model_NM LIKE '%' + @P_Keyword + '%')
-           AND (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
+        SELECT  Model_CD, Model_NM, Model_Type, Color_CD, Model_Revision, 
+                CONVERT(VARCHAR(19), Effective_From_DT, 120) AS Effective_From_DT,
+                CONVERT(VARCHAR(19), Effective_To_DT, 120)   AS Effective_To_DT,
+                Use_YN, Description
+          FROM  dbo.TB_MODEL M
+         WHERE  (@P_Keyword = '' OR Model_CD LIKE '%' + @P_Keyword + '%' OR Model_NM LIKE '%' + @P_Keyword + '%')
+           AND  (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
         ORDER BY Model_CD;
     END TRY
     BEGIN CATCH
@@ -309,16 +305,16 @@ GO
 IF OBJECT_ID('dbo.USP_GET_PROCESS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PROCESS;
 GO
 CREATE PROCEDURE dbo.USP_GET_PROCESS
-    @P_Process_ID       VARCHAR(10) = NULL,
-    @P_Process_CD       VARCHAR(20) = NULL
+    @P_Process_ID   VARCHAR(10) = NULL,
+    @P_Process_CD   VARCHAR(20) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT Process_ID, Process_CD, Process_Type_CD, Process_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time, Use_YN, Description
-          FROM dbo.TB_PROCESS
-         WHERE (Process_ID = @P_Process_ID OR @P_Process_ID IS NULL)
-           AND (Process_CD = @P_Process_CD OR @P_Process_CD IS NULL)
+        SELECT  Process_ID, Process_CD, Process_Type_CD, Process_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time, Use_YN, Description
+          FROM  dbo.TB_PROCESS
+         WHERE  (Process_ID = @P_Process_ID OR @P_Process_ID IS NULL)
+           AND  (Process_CD = @P_Process_CD OR @P_Process_CD IS NULL)
     END TRY
     BEGIN CATCH
         EXEC USP_GetError;
@@ -383,16 +379,16 @@ GO
 IF OBJECT_ID('dbo.USP_GET_EQUIPMENT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_EQUIPMENT;
 GO
 CREATE PROCEDURE dbo.USP_GET_EQUIPMENT
-    @P_Equipment_ID     VARCHAR(10) = NULL,
-    @P_Equipment_CD     VARCHAR(20) = NULL
+    @P_Equipment_ID VARCHAR(10) = NULL,
+    @P_Equipment_CD VARCHAR(20) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT Equipment_ID, Equipment_CD, Equipment_NM, Equipment_Type_CD, Line_ID, Station_NO, Serial_NO, Maker_NM, Model_NM, Purchase_DT, Status_CD, Use_YN, Description
-          FROM dbo.TB_EQUIPMENT
-         WHERE (Equipment_ID = @P_Equipment_ID OR @P_Equipment_ID IS NULL)
-           AND (Equipment_CD = @P_Equipment_CD OR @P_Equipment_CD IS NULL)
+        SELECT  Equipment_ID, Equipment_CD, Equipment_NM, Equipment_Type_CD, Line_ID, Station_NO, Serial_NO, Maker_NM, Model_NM, Purchase_DT, Status_CD, Use_YN, Description
+          FROM  dbo.TB_EQUIPMENT
+         WHERE  (Equipment_ID = @P_Equipment_ID OR @P_Equipment_ID IS NULL)
+           AND  (Equipment_CD = @P_Equipment_CD OR @P_Equipment_CD IS NULL)
         ORDER BY Line_ID ASC, Equipment_ID
     END TRY
     BEGIN CATCH
@@ -406,22 +402,22 @@ GO
 IF OBJECT_ID('dbo.USP_SET_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_WORK_ORDER;
 GO
 CREATE PROCEDURE dbo.USP_SET_WORK_ORDER
-    @P_WO_NO                 VARCHAR(20) = '',
-    @P_Model_CD              VARCHAR(20),
-    @P_Plan_QTY              INT,
-    @P_Start_Plan_DT         DATETIME2(0),
-    @P_End_Plan_DT           DATETIME2(0),
-    @P_Source_Type_CD        VARCHAR(10) = 'MANUAL',
-    @P_Ext_Order_NO          VARCHAR(20) = NULL,
-    @P_Approve_DT            DATETIME2(0) = NULL,
-    @P_Release_DT            DATETIME2(0) = NULL,
-    @P_Status_CD             VARCHAR(10)  = NULL,
-    @P_Good_QTY              INT          = NULL,
-    @P_Defect_QTY            INT          = NULL,
-    @P_Completion_QTY        INT          = NULL,
-    @P_Description           VARCHAR(50)  = NULL,
-    @P_Use_YN                CHAR(1)      = 'Y',
-    @P_Login_ID              VARCHAR(20)  = 'SYSTEM'
+    @P_WO_NO            VARCHAR(20) = '',
+    @P_Model_CD         VARCHAR(20),
+    @P_Plan_QTY         INT,
+    @P_Start_Plan_DT    DATETIME2(0),
+    @P_End_Plan_DT      DATETIME2(0),
+    @P_Source_Type_CD   VARCHAR(10) = 'MANUAL',
+    @P_Ext_Order_NO     VARCHAR(20) = NULL,
+    @P_Approve_DT       DATETIME2(0) = NULL,
+    @P_Release_DT       DATETIME2(0) = NULL,
+    @P_Status_CD        VARCHAR(10)  = NULL,
+    @P_Good_QTY         INT          = NULL,
+    @P_Defect_QTY       INT          = NULL,
+    @P_Completion_QTY   INT          = NULL,
+    @P_Description      VARCHAR(50)  = NULL,
+    @P_Use_YN           CHAR(1)      = 'Y',
+    @P_Login_ID         VARCHAR(20)  = 'SYSTEM'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -443,9 +439,9 @@ BEGIN
             DECLARE @DatePrefix VARCHAR(15) = 'WO-' + LEFT(REPLACE(@P_Start_Plan_DT, '-', ''), 8) + '-';
             DECLARE @NextSeq INT;
 
-            SELECT @NextSeq = ISNULL(MAX(CAST(RIGHT(WO_NO, 4) AS INT)), 0) + 1
-              FROM dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
-             WHERE WO_NO LIKE @DatePrefix + '%';
+            SELECT  @NextSeq = ISNULL(MAX(CAST(RIGHT(WO_NO, 4) AS INT)), 0) + 1
+              FROM  dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
+             WHERE  WO_NO LIKE @DatePrefix + '%';
 
             SET @Target_WO_NO = @DatePrefix + RIGHT('0000' + CAST(@NextSeq AS VARCHAR(4)), 4);
             PRINT @Target_WO_NO;
@@ -458,22 +454,22 @@ BEGIN
         ON (T.WO_NO = S.WO_NO)
         WHEN MATCHED THEN
             UPDATE SET 
-                Model_CD             = @P_Model_CD,
-                Source_Type_CD       = @P_Source_Type_CD,
-                Ext_Order_NO         = ISNULL(@P_Ext_Order_NO, ''),
-                Plan_QTY             = @P_Plan_QTY,
-                Start_Plan_DT        = @P_Start_Plan_DT,
-                End_Plan_DT          = @P_End_Plan_DT,
-                Approve_DT           = @P_Approve_DT,
-                Release_DT           = @P_Release_DT,
-                Status_CD            = ISNULL(NULLIF(@P_Status_CD, ''), T.Status_CD),
-                Good_QTY             = ISNULL(@P_Good_QTY, T.Good_QTY),
-                Defect_QTY           = ISNULL(@P_Defect_QTY, T.Defect_QTY),
-                Completion_QTY       = ISNULL(@P_Completion_QTY, T.Completion_QTY),
-                Description          = @P_Description,
-                Use_YN               = @P_Use_YN,
-                Modified_By          = @P_Login_ID,
-                Modified_DT          = SYSUTCDATETIME()
+                Model_CD        = @P_Model_CD,
+                Source_Type_CD  = @P_Source_Type_CD,
+                Ext_Order_NO    = ISNULL(@P_Ext_Order_NO, ''),
+                Plan_QTY        = @P_Plan_QTY,
+                Start_Plan_DT   = @P_Start_Plan_DT,
+                End_Plan_DT     = @P_End_Plan_DT,
+                Approve_DT      = @P_Approve_DT,
+                Release_DT      = @P_Release_DT,
+                Status_CD       = ISNULL(NULLIF(@P_Status_CD, ''), T.Status_CD),
+                Good_QTY        = ISNULL(@P_Good_QTY, T.Good_QTY),
+                Defect_QTY      = ISNULL(@P_Defect_QTY, T.Defect_QTY),
+                Completion_QTY  = ISNULL(@P_Completion_QTY, T.Completion_QTY),
+                Description     = @P_Description,
+                Use_YN          = @P_Use_YN,
+                Modified_By     = @P_Login_ID,
+                Modified_DT     = SYSUTCDATETIME()
         WHEN NOT MATCHED THEN
             INSERT (WO_NO, Model_CD, Source_Type_CD, Ext_Order_NO, Plan_QTY, Start_Plan_DT, End_Plan_DT, Approve_DT, Release_DT, Status_CD, Good_QTY, Defect_QTY, Completion_QTY, Description, Use_YN, Created_By, Created_DT)
             VALUES (@Target_WO_NO, @P_Model_CD, @P_Source_Type_CD, ISNULL(@P_Ext_Order_NO, ''), @P_Plan_QTY, @P_Start_Plan_DT, @P_End_Plan_DT, NULL, NULL, 'REG', 0, 0, 0, @P_Description, @P_Use_YN, @P_Login_ID, SYSUTCDATETIME());
@@ -502,26 +498,26 @@ AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRY
-        SELECT W.WO_NO, W.Model_CD, M.Model_NM,
-               W.Source_Type_CD, ISNULL(C_REG.Name, W.Source_Type_CD) AS Source_Type_NM,
-               W.Ext_Order_NO, W.Plan_QTY,
-               CONVERT(VARCHAR(19), W.Start_Plan_DT, 120) AS Start_Plan_DT,
-               CONVERT(VARCHAR(19), W.End_Plan_DT, 120) AS End_Plan_DT,
-               CONVERT(VARCHAR(19), W.Release_DT, 120) AS Release_DT,
-               W.Status_CD, ISNULL(C_STA.Name, W.Status_CD) AS Status_NM,
-               ISNULL(W.Good_QTY, 0) AS Good_QTY,
-               ISNULL(W.Defect_QTY, 0) AS Defect_QTY,
-               ISNULL(W.Completion_QTY, 0) AS Completion_QTY,
-               W.Use_YN, W.Description,
-               (SELECT COUNT(*) FROM dbo.TB_LOT_MASTER L WHERE L.WO_NO = W.WO_NO) AS Created_Lot_Cnt
-          FROM dbo.TB_WORK_ORDER W
-        LEFT JOIN dbo.TB_MODEL M ON W.Model_CD = M.Model_CD
-        LEFT JOIN dbo.TB_COMM_CODE C_REG ON C_REG.Group_CD = 'REG001' AND C_REG.Code = W.Source_Type_CD
-        LEFT JOIN dbo.TB_COMM_CODE C_STA ON C_STA.Group_CD = 'STA001' AND C_STA.Code = W.Status_CD
-        WHERE (@P_Start_DT = '' OR CONVERT(VARCHAR(10), W.Start_Plan_DT, 120) >= @P_Start_DT)
-          AND (@P_End_DT = '' OR CONVERT(VARCHAR(10), W.End_Plan_DT, 120) <= @P_End_DT)
-          AND (@P_Status_CD = '' OR W.Status_CD  = @P_Status_CD)
-          AND (@P_Keyword = '' OR W.WO_NO LIKE '%' + @P_Keyword + '%' OR W.Model_CD LIKE '%' + @P_Keyword + '%')
+        SELECT  W.WO_NO, W.Model_CD, M.Model_NM,
+                W.Source_Type_CD, ISNULL(C_REG.Name, W.Source_Type_CD) AS Source_Type_NM,
+                W.Ext_Order_NO, W.Plan_QTY,
+                CONVERT(VARCHAR(19), W.Start_Plan_DT, 120) AS Start_Plan_DT,
+                CONVERT(VARCHAR(19), W.End_Plan_DT, 120) AS End_Plan_DT,
+                CONVERT(VARCHAR(19), W.Release_DT, 120) AS Release_DT,
+                W.Status_CD, ISNULL(C_STA.Name, W.Status_CD) AS Status_NM,
+                ISNULL(W.Good_QTY, 0) AS Good_QTY,
+                ISNULL(W.Defect_QTY, 0) AS Defect_QTY,
+                ISNULL(W.Completion_QTY, 0) AS Completion_QTY,
+                W.Use_YN, W.Description,
+                (SELECT COUNT(*) FROM dbo.TB_LOT_MASTER L WHERE L.WO_NO = W.WO_NO) AS Created_Lot_Cnt
+          FROM  dbo.TB_WORK_ORDER W
+          LEFT JOIN dbo.TB_MODEL M ON W.Model_CD = M.Model_CD
+          LEFT JOIN dbo.TB_COMM_CODE C_REG ON C_REG.Group_CD = 'REG001' AND C_REG.Code = W.Source_Type_CD
+          LEFT JOIN dbo.TB_COMM_CODE C_STA ON C_STA.Group_CD = 'STA001' AND C_STA.Code = W.Status_CD
+         WHERE  (@P_Start_DT = '' OR CONVERT(VARCHAR(10), W.Start_Plan_DT, 120) >= @P_Start_DT)
+           AND  (@P_End_DT = '' OR CONVERT(VARCHAR(10), W.End_Plan_DT, 120) <= @P_End_DT)
+           AND  (@P_Status_CD = '' OR W.Status_CD  = @P_Status_CD)
+           AND  (@P_Keyword = '' OR W.WO_NO LIKE '%' + @P_Keyword + '%' OR W.Model_CD LIKE '%' + @P_Keyword + '%')
         ORDER BY W.Start_Plan_DT DESC, W.WO_NO DESC;
     END TRY
     BEGIN CATCH
@@ -539,14 +535,14 @@ CREATE OR ALTER PROCEDURE dbo.USP_GET_WORK_ORDER_LOTS
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT L.Lot_NO, L.WO_NO, L.Plan_QTY,
-           CONVERT(VARCHAR(19), L.Start_DT, 120) AS Start_DT, CONVERT(VARCHAR(19), L.End_DT, 120) AS End_DT,
-           ISNULL(L.Good_QTY, 0) AS Good_QTY, ISNULL(L.Defect_QTY, 0) AS Defect_QTY, ISNULL(L.Completion_QTY, 0) AS Completion_QTY,
-           L.Status_CD, ISNULL(C.Name, L.Status_CD) AS Status_NM, L.Use_YN, CONVERT(VARCHAR(19), L.Created_DT, 120) AS Created_DT
-      FROM dbo.TB_LOT_MASTER L
-      LEFT JOIN dbo.TB_COMM_CODE C ON C.Group_CD = 'STA003' AND C.Code = L.Status_CD
-     WHERE L.WO_NO = @P_WO_NO
-     ORDER BY L.Lot_NO ASC;
+    SELECT  L.Lot_NO, L.WO_NO, L.Plan_QTY,
+            CONVERT(VARCHAR(19), L.Start_DT, 120) AS Start_DT, CONVERT(VARCHAR(19), L.End_DT, 120) AS End_DT,
+            ISNULL(L.Good_QTY, 0) AS Good_QTY, ISNULL(L.Defect_QTY, 0) AS Defect_QTY, ISNULL(L.Completion_QTY, 0) AS Completion_QTY,
+            L.Status_CD, ISNULL(C.Name, L.Status_CD) AS Status_NM, L.Use_YN, CONVERT(VARCHAR(19), L.Created_DT, 120) AS Created_DT
+      FROM  dbo.TB_LOT_MASTER L
+      LEFT  JOIN dbo.TB_COMM_CODE C ON C.Group_CD = 'STA003' AND C.Code = L.Status_CD
+     WHERE  L.WO_NO = @P_WO_NO
+    ORDER BY L.Lot_NO ASC;
 END;
 GO
 
@@ -573,13 +569,13 @@ BEGIN
         DECLARE @CurrentDT      DATETIME2(0) = SYSUTCDATETIME();
 
         -- 1. 작업지시 유효성 및 상태('REG') 확인
-        SELECT @Model_CD      = Model_CD,
-               @Plan_QTY      = Plan_QTY,
-               @Start_Plan_DT = Start_Plan_DT,
-               @End_Plan_DT   = End_Plan_DT,
-               @Status_CD     = Status_CD
-          FROM dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
-         WHERE WO_NO = @P_WO_NO;
+        SELECT  @Model_CD      = Model_CD,
+                @Plan_QTY      = Plan_QTY,
+                @Start_Plan_DT = Start_Plan_DT,
+                @End_Plan_DT   = End_Plan_DT,
+                @Status_CD     = Status_CD
+          FROM  dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
+         WHERE  WO_NO = @P_WO_NO;
 
         IF @Status_CD IS NULL
             THROW 51002, N'존재하지 않는 작업지시 번호입니다.', 1;
@@ -626,20 +622,20 @@ BEGIN
         END
 
         -- 2. 모델에 매핑된 활성 라우팅 및 첫 번째 공정(Process_ID) 조회
-        SELECT TOP 1 @Route_ID = Route_ID
-          FROM dbo.TB_PROCESS_ROUTE
-         WHERE Model_CD = @Model_CD
-           AND Use_YN = 'Y'
-           AND @CurrentDT >= Effective_From_DT
-           AND (Effective_To_DT IS NULL OR @CurrentDT <= Effective_To_DT)
+        SELECT  TOP 1 @Route_ID = Route_ID
+          FROM  dbo.TB_PROCESS_ROUTE
+         WHERE  Model_CD = @Model_CD
+           AND  Use_YN = 'Y'
+           AND  @CurrentDT >= Effective_From_DT
+           AND  (Effective_To_DT IS NULL OR @CurrentDT <= Effective_To_DT)
          ORDER BY Effective_From_DT DESC;
 
         IF @Route_ID IS NULL
             THROW 51004, N'해당 모델에 유효한 활성 라우팅 정보가 없습니다.', 1;
 
-        SELECT TOP 1 @First_Proc = Process_CD
-          FROM dbo.TB_PROCESS_ROUTE_DETAIL
-         WHERE Route_ID = @Route_ID AND Use_YN = 'Y'
+        SELECT  TOP 1 @First_Proc = Process_CD
+          FROM  dbo.TB_PROCESS_ROUTE_DETAIL
+         WHERE  Route_ID = @Route_ID AND Use_YN = 'Y'
          ORDER BY Sequence_NO ASC;
 
         IF @First_Proc IS NULL
@@ -704,21 +700,6 @@ IF OBJECT_ID('dbo.USP_SET_PRODUCT_MASTER', 'P') IS NOT NULL DROP PROCEDURE dbo.U
 GO
 CREATE PROCEDURE dbo.USP_SET_PRODUCT_MASTER
     @JsonInput VARCHAR(MAX)
-    --@P_User_ID          VARCHAR(20),
-    --@P_Product_ID       VARCHAR(20),
-    --@P_Inspection_ID    VARCHAR(20),
-    --@P_WO_NO            VARCHAR(20),
-    --@P_Lot_NO           VARCHAR(20),
-    --@P_Process_ID       VARCHAR(30),
-    --@P_Process_State    VARCHAR(5)   = 'RUN',
-    --@P_Result_CD        VARCHAR(5)   = NULL,
-    --@P_Error_CD         VARCHAR(5)   = NULL,
-    --@P_Stator_Barcode   VARCHAR(30)  = NULL,
-    --@P_PCB_Barcode      VARCHAR(30)  = NULL,
-    --@P_Product_Label    VARCHAR(30)  = NULL,
-    --@P_Housing_SN       VARCHAR(30)  = NULL,
-    --@P_Impeller_SN      VARCHAR(30)  = NULL,
-    --@P_Use_YN           CHAR(1)      = 'Y'
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -729,56 +710,6 @@ BEGIN
             RETURN;
         END;
 
-        --DECLARE @P_User_ID          VARCHAR(20);
-        --DECLARE @P_Product_ID       VARCHAR(20);
-        --DECLARE @P_Inspection_ID    VARCHAR(20);
-        --DECLARE @P_WO_NO            VARCHAR(20);
-        --DECLARE @P_Lot_NO           VARCHAR(10);
-        --DECLARE @P_Process_ID       VARCHAR(30);
-        --DECLARE @P_Process_State    VARCHAR(5);
-        --DECLARE @P_Result_CD        VARCHAR(5);
-        --DECLARE @P_Error_CD         VARCHAR(5);
-        --DECLARE @P_Stator_Barcode   VARCHAR(30);
-        --DECLARE @P_PCB_Barcode      VARCHAR(30);
-        --DECLARE @P_Product_Label    VARCHAR(30);
-        --DECLARE @P_Housing_SN       VARCHAR(30);
-        --DECLARE @P_Impeller_SN      VARCHAR(30);
-        --DECLARE @P_Use_YN           CHAR(1);
-
-        --SELECT 
-        --    @P_User_ID          = User_ID,
-        --    @P_Product_ID       = Product_ID,
-        --    @P_Inspection_ID    = Inspection_ID,
-        --    @P_WO_NO            = WO_NO,
-        --    @P_Lot_NO           = Lot_NO,
-        --    @P_Process_ID       = Process_ID,
-        --    @P_Process_State    = Process_State,
-        --    @P_Result_CD        = Result_CD,
-        --    @P_Error_CD         = Error_CD,
-        --    @P_Stator_Barcode   = Stator_Barcode,
-        --    @P_PCB_Barcode      = PCB_Barcode,
-        --    @P_Product_Label    = Product_Label,
-        --    @P_Housing_SN       = Housing_SN,
-        --    @P_Impeller_SN      = Impeller_SN,
-        --    @P_Use_YN           = Use_YN
-        --FROM OPENJSON(@JsonInput)
-        --WITH (
-        --    User_ID          VARCHAR(20) '$.User_ID',
-        --    Product_ID       VARCHAR(20) '$.Product_ID',
-        --    Inspection_ID    VARCHAR(20) '$.Inspection_ID',
-        --    WO_NO            VARCHAR(20) '$.WO_NO',
-        --    Lot_NO           VARCHAR(10) '$.Lot_NO',
-        --    Process_ID       VARCHAR(30) '$.Process_ID',
-        --    Process_State    VARCHAR(5)  '$.Process_State',
-        --    Result_CD        VARCHAR(5)  '$.Result_CD',
-        --    Error_CD         VARCHAR(5)  '$.Error_CD',
-        --    Stator_Barcode   VARCHAR(30) '$.Stator_Barcode',
-        --    PCB_Barcode      VARCHAR(30) '$.PCB_Barcode',
-        --    Product_Label    VARCHAR(30) '$.Product_Label',
-        --    Housing_SN       VARCHAR(30) '$.Housing_SN',
-        --    Impeller_SN      VARCHAR(30) '$.Impeller_SN',
-        --    Use_YN           CHAR(1)     '$.Use_YN'
-        --);
         DECLARE @P_User_ID          VARCHAR(20) = JSON_VALUE(@JsonInput, '$.User_ID');
         DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
         DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
@@ -1106,7 +1037,7 @@ BEGIN
            D.Line_NO,
            D.STD_Cycle_Time,
            D.Rework_Allowed_YN,
-           D.Rework_Process_ID,
+           --D.Rework_Process_ID,
            D.Description
       FROM dbo.TB_PROCESS_ROUTE_DETAIL D
       LEFT JOIN dbo.TB_PROCESS P ON D.Process_CD = P.Process_CD
@@ -1392,6 +1323,762 @@ GO
 -- 설비 검사 데이터(설비 인터페이스) 수신 전용 프로시저
 -- ============================================================================
 
+-- 저항 검사 수신 (USP_SET_RESISTANCE_TEST)
+IF OBJECT_ID('dbo.USP_SET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_RESISTANCE_TEST;
+GO
+CREATE PROCEDURE dbo.USP_SET_RESISTANCE_TEST
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Resistance       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Resistance');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        -- 1) 검사 테이블 저장
+        MERGE INTO dbo.TB_RESISTANCE_TEST WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET 
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Resistance      = ISNULL(@P_Resistance, Resistance),
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Resistance, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Resistance, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        -- 2) 제품 마스터 업데이트 (Stator Barcode 및 공정 진행 정보)
+        SET @JsonInput = (
+            SELECT 
+                @P_Inspection_ID AS Inspection_ID,
+                @P_Product_ID AS Product_ID,
+                @P_Process_ID AS Process_ID,
+                @P_Resistance AS Resistance,
+                @P_Stator_Barcode AS Stator_Barcode
+            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+        );
+        --PRINT (SELECT @JsonInput AS GeneratedJson);
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        EXEC USP_GetError;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 저항 검사 조회 (USP_GET_RESISTANCE_TEST)
+--IF OBJECT_ID('dbo.USP_GET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_RESISTANCE_TEST;
+--GO
+--CREATE PROCEDURE dbo.USP_GET_RESISTANCE_TEST
+--    @P_Product_ID       VARCHAR(20),
+--    @P_Inspection_ID    VARCHAR(20) = NULL,
+--    @P_WO_NO            VARCHAR(20) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Lot_NO           VARCHAR(10) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Stator_Barcode   VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_PCB_Barcode      VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Product_Label    VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Housing_SN       VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Impeller_SN      VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
+--    @P_Start_DT         VARCHAR(10) = NULL,
+--    @P_End_DT           VARCHAR(10) = NULL,
+--    @P_Worker_ID        VARCHAR(10) = NULL,
+--    @P_Result_CD        VARCHAR(5)  = NULL,
+--    @P_Error_CD         VARCHAR(5)  = NULL
+--AS
+--BEGIN
+--    SET NOCOUNT ON;
+--    BEGIN TRY
+--        SELECT PM.Inspection_ID, PM.Product_ID, PM.Stator_Barcode, PM.PCB_Barcode, PM.Product_Label, PM.Housing_SN, PM.Impeller_SN, PM.Process_State,
+--               RT.Process_ID, RT.Resistance, RT.Start_DT, RT.End_DT, RT.PCheck, RT.Result_CD, RT.Error_CD, RT.Use_YN,
+--               (SELECT COUNT(a.Product_ID) FROM dbo.TB_RESISTANCE_TEST a WHERE RT.Product_ID = PM.Product_ID) AS NCount
+--          FROM dbo.TB_PRODUCT_MASTER PM
+--         INNER JOIN dbo.TB_RESISTANCE_TEST RT ON PM.PRODUCT_ID = RT.PRODUCT_ID
+--         WHERE (PM.PRODUCT_ID = @P_Product_ID OR @P_Product_ID IS NULL)
+--           AND (PM.INSPECTION_ID = @P_Inspection_ID OR @P_Inspection_ID IS NULL)
+--           AND (PM.WO_NO = @P_WO_NO OR @P_WO_NO IS NULL)
+--           AND (PM.LOT_NO = @P_Lot_NO OR @P_Lot_NO IS NULL)
+--           AND (PM.STATOR_BARCODE = @P_Stator_Barcode OR @P_Stator_Barcode IS NULL)
+--           AND (PM.PCB_BARCODE = @P_PCB_Barcode OR @P_PCB_Barcode IS NULL)
+--           AND (PM.PRODUCT_LABEL = @P_Product_Label OR @P_Product_Label IS NULL)
+--           AND (PM.HOUSING_SN = @P_Housing_SN OR @P_Housing_SN IS NULL)
+--           AND (PM.IMPELLER_SN = @P_Impeller_SN OR @P_Impeller_SN IS NULL)
+--           AND (RT.Start_DT >= @P_Start_DT OR @P_Start_DT IS NULL)
+--           AND (RT.Start_DT < DATEADD(DAY, 1, @P_End_DT) OR @P_End_DT IS NULL)
+--           AND (RT.Created_By = @P_Worker_ID OR @P_Worker_ID IS NULL)
+--           AND (RT.RESULT_CD = @P_Result_CD OR @P_Result_CD IS NULL)
+--           AND (RT.ERROR_CD = @P_Error_CD OR @P_Error_CD IS NULL);
+--    END TRY
+--    BEGIN CATCH
+--        EXEC USP_GetError;
+--        THROW;
+--    END CATCH
+--END;
+--GO
+
+-- 오일 주입 수신 (USP_SET_OIL_INJECTION)
+IF OBJECT_ID('dbo.USP_SET_OIL_INJECTION', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_OIL_INJECTION;
+GO
+CREATE PROCEDURE dbo.USP_SET_OIL_INJECTION
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Oil_Weight       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Oil_Weight');
+        DECLARE @P_Bearing_Hight    VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Bearing_Hight');
+        DECLARE @P_Oil_Cap_Hight    VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Oil_Cap_Hight');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_OIL_INJECTION WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Oil_Weight      = @P_Oil_Weight,
+                Bearing_Hight   = @P_Bearing_Hight,
+                Oil_Cap_Hight   = @P_Oil_Cap_Hight,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Oil_Weight, Bearing_Hight, Oil_Cap_Hight, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Oil_Weight, @P_Bearing_Hight, @P_Oil_Cap_Hight, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 열 융착 수신 (USP_SET_THERMAL_STICKING)
+IF OBJECT_ID('dbo.USP_SET_THERMAL_STICKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_THERMAL_STICKING;
+GO
+CREATE PROCEDURE dbo.USP_SET_THERMAL_STICKING
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Welding_Time     VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Welding_Time');
+        DECLARE @P_Welding_TEMP     VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Welding_TEMP');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_THERMAL_STICKING WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Welding_Time    = @P_Welding_Time,
+                Welding_TEMP    = @P_Welding_TEMP,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Welding_Time, Welding_TEMP, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Welding_Time, @P_Welding_TEMP, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 코일 납땜 수신 (USP_SET_COIL_SOLDERING)
+IF OBJECT_ID('dbo.USP_SET_COIL_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_COIL_SOLDERING;
+GO
+CREATE PROCEDURE dbo.USP_SET_COIL_SOLDERING
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Soldering        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Soldering');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_COIL_SOLDERING WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Soldering       = @P_Soldering,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Soldering, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 납땜 AOI 수신 (USP_SET_SOLDER_AOI)
+IF OBJECT_ID('dbo.USP_SET_SOLDER_AOI', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_SOLDER_AOI;
+GO
+CREATE PROCEDURE dbo.USP_SET_SOLDER_AOI
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Soldering        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Soldering');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_SOLDER_AOI WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Soldering       = @P_Soldering,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Soldering, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 몰드 납땜 수신 (USP_SET_MOLD_SOLDERING)
+IF OBJECT_ID('dbo.USP_SET_MOLD_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_MOLD_SOLDERING;
+GO
+CREATE PROCEDURE dbo.USP_SET_MOLD_SOLDERING
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Soldering        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Soldering');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_MOLD_SOLDERING WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Soldering       = @P_Soldering,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Soldering, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 밸런싱 수신 (USP_SET_BALANCING)
+IF OBJECT_ID('dbo.USP_SET_BALANCING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_BALANCING;
+GO
+CREATE PROCEDURE dbo.USP_SET_BALANCING
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Balance_Amount   VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Balance_Amount');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_BALANCING WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Balance_Amount       = @P_Balance_Amount,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Balance_Amount, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Balance_Amount, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- EOL 검사 수신 (USP_SET_EOL_TEST)
+IF OBJECT_ID('dbo.USP_SET_EOL_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_EOL_TEST;
+GO
+CREATE PROCEDURE dbo.USP_SET_EOL_TEST
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Voltage          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Voltage');
+        DECLARE @P_ICurrent         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.ICurrent');
+        DECLARE @P_RPM              VARCHAR(10) = JSON_VALUE(@JsonInput, '$.RPM');
+        DECLARE @P_Thermistor_R     VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Thermistor_R');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_EOL_TEST WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Voltage         = @P_Voltage,
+                ICurrent        = @P_ICurrent,
+                RPM             = @P_RPM,
+                Thermistor_R    = @P_Thermistor_R,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Voltage, ICurrent, RPM, Thermistor_R, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Voltage, @P_ICurrent, @P_RPM, @P_Thermistor_R, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- NVH 검사 수신 (USP_SET_NVH_TEST)
+IF OBJECT_ID('dbo.USP_SET_NVH_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_NVH_TEST;
+GO
+CREATE PROCEDURE dbo.USP_SET_NVH_TEST
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_NVH_TEST WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 핀 휘어짐 검사 수신 (USP_SET_PIN_BENT_TEST)
+IF OBJECT_ID('dbo.USP_SET_PIN_BENT_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PIN_BENT_TEST;
+GO
+CREATE PROCEDURE dbo.USP_SET_PIN_BENT_TEST
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_PIN_BENT_TEST WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- 포장 수신 (USP_SET_PACKING)
+IF OBJECT_ID('dbo.USP_SET_PACKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PACKING;
+GO
+CREATE PROCEDURE dbo.USP_SET_PACKING
+    @JsonInput NVARCHAR(MAX)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+    BEGIN TRY
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(10) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Process_ID       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_ID');
+        DECLARE @P_Process_CD       VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'COMPLATED');   -- APPROVE, PRDUCTING, COMPLATED
+        DECLARE @P_Product_QTY      VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Product_QTY');
+        DECLARE @P_Packing_Weight   VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Packing_Weight');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        MERGE INTO dbo.TB_PACKING WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                Inspection_ID   = ISNULL(@P_Inspection_ID, Inspection_ID),
+                --Product_ID      = ISNULL(@P_Product_ID, Product_ID),
+                Process_ID      = ISNULL(@P_Process_CD, Process_ID),
+                Product_QTY     = @P_Product_QTY,
+                Packing_Weight  = @P_Packing_Weight,
+                --NCount          = ISNULL(@P_NCount, NCount), -- count 로 업데이트
+                --Start_DT        = ISNULL(@P_Start_DT, Start_DT),
+                End_DT          = SYSUTCDATETIME(),
+                --PCheck          = ISNULL(@P_PCheck, PCheck),
+                Result_CD       = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD        = ISNULL(@P_Error_CD, Error_CD),
+                Use_YN          = ISNULL(@P_Use_YN, 'Y'),
+                Modified_By     = @P_User_ID,
+                Modified_DT     = SYSUTCDATETIME()
+         WHEN NOT MATCHED THEN
+            INSERT (Inspection_ID, Product_ID, Process_ID, Product_QTY, Packing_Weight, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Product_QTY, @P_Packing_Weight, '', '', SYSUTCDATETIME(), '', @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+
+        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+
 -- 공정 검사 사전 상태체크 (USP_CHECK_PROCESS)
 IF OBJECT_ID('dbo.USP_CHECK_PROCESS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_CHECK_PROCESS;
 GO
@@ -1421,8 +2108,8 @@ BEGIN
                 @Cur_Error_CD  = Error_CD,
                 @WO_NO         = WO_NO,
                 @Lot_NO        = Lot_NO
-        FROM    dbo.TB_PRODUCT_MASTER
-        WHERE   Product_ID = @P_Product_ID AND Use_YN = 'Y';
+          FROM  dbo.TB_PRODUCT_MASTER
+         WHERE  Product_ID = @P_Product_ID AND Use_YN = 'Y';
 
         -- 1) 첫 공정 신규 투입 제품인 경우 (아직 TB_PRODUCT_MASTER에 없는 경우)
         IF @Cur_Proc_ID IS NULL
@@ -1461,850 +2148,404 @@ BEGIN
 END;
 GO
 
--- 저항 검사 수신 (USP_SET_RESISTANCE_TEST)
-IF OBJECT_ID('dbo.USP_SET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_RESISTANCE_TEST;
+
+-- 공정 검사 결과 저장 (USP_SET_PROCESS_RESULT)
+IF OBJECT_ID('dbo.USP_SET_PROCESS_RESULT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS_RESULT;
 GO
-CREATE PROCEDURE dbo.USP_SET_RESISTANCE_TEST
-    @P_Worker_ID        VARCHAR(10),
-    @P_Inspection_ID    VARCHAR(20),
-    @P_Product_ID       VARCHAR(20),
-    @P_Process_ID       VARCHAR(30),
-    @P_Stator_Barcode   VARCHAR(30),
-    @P_Resistance       VARCHAR(10),
-    @P_NCount           VARCHAR(10) = '1',
-    @P_Start_DT         VARCHAR(10),
-    @P_End_DT           VARCHAR(10) = NULL,
-    @P_PCheck           VARCHAR(5)  = NULL,
-    @P_Result_CD        VARCHAR(5)  = NULL,
-    @P_Error_CD         VARCHAR(5)  = NULL,
-    @P_Use_YN           CHAR(1)     = 'Y',
-    @P_User_ID          VARCHAR(10) = 'SYSTEM'
+CREATE OR ALTER PROCEDURE dbo.USP_SET_PROCESS_RESULT
+    @JsonInput NVARCHAR(MAX)
 AS
 BEGIN
     SET NOCOUNT ON;
     BEGIN TRANSACTION;
     BEGIN TRY
-        -- 1) 검사 테이블 저장
-        MERGE INTO dbo.TB_RESISTANCE_TEST WITH (HOLDLOCK) AS T
-        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
-        ON (T.Inspection_ID = S.Inspection_ID)
+        IF ISJSON(@JsonInput) = 0
+            THROW 54002, N'잘못된 JSON 형식입니다.', 1;
+
+        DECLARE @P_User_ID          VARCHAR(20) = JSON_VALUE(@JsonInput, '$.User_ID');
+        DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
+        DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
+        --DECLARE @P_WO_NO            VARCHAR(20) = JSON_VALUE(@JsonInput, '$.WO_NO');
+        --DECLARE @P_Lot_NO           VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Lot_NO');
+        DECLARE @P_Process_CD       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Process_CD');
+        DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'DONE');
+        DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
+        DECLARE @P_Error_CD         VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Error_CD');
+        DECLARE @P_Stator_Barcode   VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Stator_Barcode');
+        DECLARE @P_PCB_Barcode      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.PCB_Barcode');
+        DECLARE @P_Product_Label    VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Product_Label');
+        DECLARE @P_Housing_SN       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Housing_SN');
+        DECLARE @P_Impeller_SN      VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Impeller_SN');
+        DECLARE @P_Use_YN           CHAR(1)     = ISNULL(JSON_VALUE(@JsonInput, '$.Use_YN'), 'Y');
+
+        DECLARE @Inspection_ID    VARCHAR(20) = NULL;
+        DECLARE @WO_NO            VARCHAR(20) = NULL;
+        DECLARE @Lot_NO           VARCHAR(20) = NULL;
+
+        SELECT @WO_NO = WP.WO_NO,
+               @LOT_NO = LT.LOT_NO
+          FROM dbo.TB_WORK_ORDER_PROCESS AS WP
+         INNER JOIN dbo.TB_LOT_MASTER AS LT ON LT.WO_NO = WP.WO_NO
+         WHERE WP.Process_ID = @P_Process_CD; -- CHECK!!!
+
+        -- WO_NO 새값으로 수정
+        IF NULLIF(JSON_VALUE(@JsonInput, '$.WO_NO'), '') IS NULL
+        BEGIN
+            SET @JsonInput = JSON_MODIFY(@JsonInput, '$.WO_NO', 'WO-DEFAULT-001');
+        END
+
+        -- 1) TB_PRODUCT_MASTER Upsert (MERGE)
+        MERGE INTO dbo.TB_PRODUCT_MASTER WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Product_ID AS Product_ID) AS S
+        ON (T.Product_ID = S.Product_ID)
         WHEN MATCHED THEN
             UPDATE SET 
-                Inspection_ID   = @P_Inspection_ID,
-                Product_ID      = @P_Product_ID,
-                Process_ID      = @P_Process_ID,
-                Resistance      = @P_Resistance,
-                NCount          = @P_NCount,
-                Start_DT        = @P_Start_DT,
-                End_DT          = @P_End_DT,
-                PCheck          = @P_PCheck,
-                Result_CD       = @P_Result_CD,
-                Error_CD        = @P_Error_CD,
-                Use_YN          = @P_Use_YN,
-                Created_By      = @P_Worker_ID,
-                Modified_By     = @P_User_ID,
-                Modified_DT     = SYSUTCDATETIME()
+                WO_NO            = ISNULL(@WO_NO, WO_NO),
+                Lot_NO           = ISNULL(@Lot_NO, Lot_NO),
+                Process_ID       = ISNULL(@P_Process_CD, Process_ID),
+                Inspection_ID    = ISNULL(@Inspection_ID, Inspection_ID),
+                Process_State    = ISNULL(@P_Process_State, Process_State),
+                Result_CD        = ISNULL(@P_Result_CD, Result_CD),
+                Error_CD         = ISNULL(@P_Error_CD, Error_CD),
+                Stator_Barcode   = ISNULL(@P_Stator_Barcode, Stator_Barcode),
+                PCB_Barcode      = ISNULL(@P_PCB_Barcode, PCB_Barcode),
+                Product_Label    = ISNULL(@P_Product_Label, Product_Label),
+                Housing_SN       = ISNULL(@P_Housing_SN, Housing_SN),
+                Impeller_SN      = ISNULL(@P_Impeller_SN, Impeller_SN),
+                Modified_By      = @P_User_ID,
+                Modified_DT      = SYSUTCDATETIME()
         WHEN NOT MATCHED THEN
-            INSERT (Inspection_ID, Product_ID, Process_ID, Resistance, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
-            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Resistance, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_Worker_ID, SYSUTCDATETIME());
+            INSERT (
+                Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID,
+                Result_CD, Error_CD, Stator_Barcode, PCB_Barcode, Product_Label, 
+                Housing_SN, Impeller_SN, Process_State, Use_YN, Created_By, Created_DT
+            )
+            VALUES (
+                @P_Inspection_ID, @P_Product_ID, @WO_NO, @Lot_NO, @P_Process_CD,
+                @P_Result_CD, @P_Error_CD, @P_Stator_Barcode, @P_PCB_Barcode, @P_Product_Label,
+                @P_Housing_SN, @P_Impeller_SN, @P_Process_State, @P_Use_YN, @P_User_ID, SYSUTCDATETIME()
+            );
 
-        -- 2) 제품 마스터 업데이트 (Stator Barcode 및 공정 진행 정보)
-        DECLARE @JsonInput NVARCHAR(MAX);
-        SET @JsonInput = (
-            SELECT 
-                @P_Inspection_ID AS Inspection_ID,
-                @P_Product_ID AS Product_ID,
-                @P_Process_ID AS Process_ID,
-                @P_Resistance AS Resistance,
-                @P_Stator_Barcode AS Stator_Barcode
-            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
-        );
-        --PRINT (SELECT @JsonInput AS GeneratedJson);
-
-        EXEC dbo.USP_SET_PRODUCT_MASTER @JsonInput = @JsonInput;
-            --@P_Product_ID     = @P_Product_ID,
-            --@P_Process_ID     = @P_Process_ID,
-            --@P_Inspection_ID  = @P_Inspection_ID,
-            --@P_Result_CD      = @P_Result_CD,
-            --@P_Error_CD       = @P_Error_CD,
-            --@P_Stator_Barcode = @P_Stator_Barcode,
-            --@P_User_ID        = @P_User_ID;
+        -- 2) JSON 키 중 TB_INSPECTION_ITEM.Attribute_NM (예: Resistance)과 일치하는 측정값이 있으면 자동 적재
+        IF @P_Process_CD = '100'
+            EXEC dbo.USP_SET_RESISTANCE_TEST @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '200'
+            EXEC dbo.USP_SET_OIL_INJECTION @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '300'
+            EXEC dbo.USP_SET_THERMAL_STICKING @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '330'
+            EXEC dbo.USP_SET_MOLD_SOLDERING @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '400'
+            EXEC dbo.USP_SET_COIL_SOLDERING @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '530'
+            EXEC dbo.USP_SET_BALANCING @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '800'
+            EXEC dbo.USP_SET_SOLDER_AOI @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '1100'
+            EXEC dbo.USP_SET_EOL_TEST @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '1200'
+            EXEC dbo.USP_SET_NVH_TEST @JsonInput = @JsonInput;
+        ELSE IF @P_Process_CD = '1300'
+            EXEC dbo.USP_SET_PIN_BENT_TEST @JsonInput;
+        ELSE IF @P_Process_CD = '1500'
+            EXEC dbo.USP_SET_PACKING @JsonInput = @JsonInput;
 
         COMMIT TRANSACTION;
+
+        SELECT 
+            'OK' AS RESULT,
+            @P_Product_ID AS Product_ID,
+            @P_Process_CD AS Process_CD,
+            N'PLC 공정 실적 저장 완료' AS Message;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         EXEC USP_GetError;
-        THROW;
+        SELECT 'NG' AS RESULT, ERROR_MESSAGE() AS Message;
     END CATCH
 END;
-GO
 
--- 저항 검사 조회 (USP_GET_RESISTANCE_TEST)
-IF OBJECT_ID('dbo.USP_GET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_RESISTANCE_TEST;
+
+-- ============================================================================
+-- 제품 식별자 기반 전 공정 이력 추적 프로시저 (USP_GET_PRODUCT_TRACE)
+-- ============================================================================
+IF OBJECT_ID('dbo.USP_GET_PRODUCT_TRACE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PRODUCT_TRACE;
 GO
-CREATE PROCEDURE dbo.USP_GET_RESISTANCE_TEST
-    @P_Product_ID       VARCHAR(20),
-    @P_Inspection_ID    VARCHAR(20) = NULL,
-    @P_WO_NO            VARCHAR(20) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Lot_NO           VARCHAR(10) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Stator_Barcode   VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_PCB_Barcode      VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Product_Label    VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Housing_SN       VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Impeller_SN      VARCHAR(30) = NULL,     -- PRODUCT_MASTER 에 존재
-    @P_Start_DT         VARCHAR(10) = NULL,
-    @P_End_DT           VARCHAR(10) = NULL,
-    @P_Worker_ID        VARCHAR(10) = NULL,
-    @P_Result_CD        VARCHAR(5)  = NULL,
-    @P_Error_CD         VARCHAR(5)  = NULL
+CREATE OR ALTER PROCEDURE dbo.USP_GET_PRODUCT_TRACE
+    @P_Keyword      VARCHAR(50) = '',   -- Product_ID, Stator_Barcode, PCB_Barcode, Product_Label, Housing_SN, Impeller_SN, WO_NO, Lot_NO 통합검색
+    @P_Process_ID   VARCHAR(30) = '',
+    @P_Result_CD    VARCHAR(10) = '',
+    @P_Start_DT     VARCHAR(10) = '',
+    @P_End_DT       VARCHAR(10) = ''
 AS
 BEGIN
     SET NOCOUNT ON;
-    BEGIN TRY
-        SELECT PM.Inspection_ID, PM.Product_ID, PM.Stator_Barcode, PM.PCB_Barcode, PM.Product_Label, PM.Housing_SN, PM.Impeller_SN, PM.Process_State,
-               RT.Process_ID, RT.Resistance, RT.Start_DT, RT.End_DT, RT.PCheck, RT.Result_CD, RT.Error_CD, RT.Use_YN,
-               (SELECT COUNT(a.Product_ID) FROM dbo.TB_RESISTANCE_TEST a WHERE RT.Product_ID = PM.Product_ID) AS NCount
-          FROM dbo.TB_PRODUCT_MASTER PM
-         INNER JOIN dbo.TB_RESISTANCE_TEST RT ON PM.PRODUCT_ID = RT.PRODUCT_ID
-         WHERE (PM.PRODUCT_ID = @P_Product_ID OR @P_Product_ID IS NULL)
-           AND (PM.INSPECTION_ID = @P_Inspection_ID OR @P_Inspection_ID IS NULL)
-           AND (PM.WO_NO = @P_WO_NO OR @P_WO_NO IS NULL)
-           AND (PM.LOT_NO = @P_Lot_NO OR @P_Lot_NO IS NULL)
-           AND (PM.STATOR_BARCODE = @P_Stator_Barcode OR @P_Stator_Barcode IS NULL)
-           AND (PM.PCB_BARCODE = @P_PCB_Barcode OR @P_PCB_Barcode IS NULL)
-           AND (PM.PRODUCT_LABEL = @P_Product_Label OR @P_Product_Label IS NULL)
-           AND (PM.HOUSING_SN = @P_Housing_SN OR @P_Housing_SN IS NULL)
-           AND (PM.IMPELLER_SN = @P_Impeller_SN OR @P_Impeller_SN IS NULL)
-           AND (RT.Start_DT >= @P_Start_DT OR @P_Start_DT IS NULL)
-           AND (RT.Start_DT < DATEADD(DAY, 1, @P_End_DT) OR @P_End_DT IS NULL)
-           AND (RT.Created_By = @P_Worker_ID OR @P_Worker_ID IS NULL)
-           AND (RT.RESULT_CD = @P_Result_CD OR @P_Result_CD IS NULL)
-           AND (RT.ERROR_CD = @P_Error_CD OR @P_Error_CD IS NULL);
-    END TRY
-    BEGIN CATCH
-        EXEC USP_GetError;
-        THROW;
-    END CATCH
+
+    DECLARE @CleanKey VARCHAR(50) = LTRIM(RTRIM(ISNULL(@P_Keyword, '')));
+
+    -- 1) 마스터 목록 조회 (바코드/시리얼 통합 검색 지원)
+    SELECT TOP 200
+        PM.Product_ID,
+        PM.WO_NO,
+        PM.Lot_NO,
+        W.Model_CD,
+        M.Model_NM,
+        PM.Process_ID,
+        ISNULL(P.Process_NM, PM.Process_ID) AS Process_NM,
+        PM.Process_State,
+        PM.Result_CD,
+        PM.Error_CD,
+        PM.Stator_Barcode,
+        PM.PCB_Barcode,
+        PM.Product_Label,
+        PM.Housing_SN,
+        PM.Impeller_SN,
+        CONVERT(VARCHAR(19), PM.Created_DT, 120) AS Created_DT,
+        CONVERT(VARCHAR(19), ISNULL(PM.Modified_DT, PM.Created_DT), 120) AS Updated_DT
+    FROM dbo.TB_PRODUCT_MASTER PM
+    LEFT JOIN dbo.TB_WORK_ORDER W ON PM.WO_NO = W.WO_NO
+    LEFT JOIN dbo.TB_MODEL M ON W.Model_CD = M.Model_CD
+    LEFT JOIN dbo.TB_PROCESS P ON PM.Process_ID = P.Process_CD OR PM.Process_ID = P.Process_ID
+    WHERE PM.Use_YN = 'Y'
+      AND (@CleanKey = '' OR (
+            PM.Product_ID     LIKE '%' + @CleanKey + '%' OR
+            PM.WO_NO          LIKE '%' + @CleanKey + '%' OR
+            PM.Lot_NO         LIKE '%' + @CleanKey + '%' OR
+            PM.Stator_Barcode LIKE '%' + @CleanKey + '%' OR
+            PM.PCB_Barcode    LIKE '%' + @CleanKey + '%' OR
+            PM.Product_Label  LIKE '%' + @CleanKey + '%' OR
+            PM.Housing_SN     LIKE '%' + @CleanKey + '%' OR
+            PM.Impeller_SN    LIKE '%' + @CleanKey + '%'
+      ))
+      AND (@P_Process_ID = '' OR PM.Process_ID = @P_Process_ID)
+      AND (@P_Result_CD  = '' OR PM.Result_CD  = @P_Result_CD)
+      AND (@P_Start_DT   = '' OR CONVERT(VARCHAR(10), PM.Created_DT, 120) >= @P_Start_DT)
+      AND (@P_End_DT     = '' OR CONVERT(VARCHAR(10), PM.Created_DT, 120) <= @P_End_DT)
+    ORDER BY ISNULL(PM.Modified_DT, PM.Created_DT) DESC;
 END;
 GO
 
--- 오일 주입 수신 (USP_SET_OIL_INJECTION)
---IF OBJECT_ID('dbo.USP_SET_OIL_INJECTION', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_OIL_INJECTION;
---GO
---CREATE PROCEDURE dbo.USP_SET_OIL_INJECTION
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_Oil_Weight       VARCHAR(10),
---    @P_Bearing_Hight    VARCHAR(10),
---    @P_Oil_Cap_Hight    VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_OIL_INJECTION WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Oil_Weight      = @P_Oil_Weight,
---                Bearing_Hight   = @P_Bearing_Hight,
---                Oil_Cap_Hight   = @P_Oil_Cap_Hight,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, Process_ID, Equipment_ID, Worker_ID, Oil_Weight, Bearing_Hight, Oil_Cap_Hight, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Oil_Weight, @P_Bearing_Hight, @P_Oil_Cap_Hight, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+-- ============================================================================
+-- 단일 Product_ID에 대한 11개 공정 상세 측정 이력 통합 조회 (USP_GET_PRODUCT_HISTORY_DETAIL)
+-- ============================================================================
+IF OBJECT_ID('dbo.USP_GET_PRODUCT_HISTORY_DETAIL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PRODUCT_HISTORY_DETAIL;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_GET_PRODUCT_HISTORY_DETAIL
+    @P_Product_ID VARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_User_ID       = @P_User_ID;
+    WITH UnifiedHistory AS (
+        -- 1. 저항 검사 (100)
+        SELECT '100' AS Process_CD, N'저항 검사' AS Process_NM, 1 AS Seq,
+               Inspection_ID, Product_ID,
+               CONCAT(N'저항값: ', Resistance, N' Ω') AS Measure_Summary,
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_RESISTANCE_TEST WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+        UNION ALL
+        -- 2. 오일 주입 (200)
+        SELECT '200', N'오일 주입', 2,
+               Inspection_ID, Product_ID,
+               CONCAT(N'오일무게: ', Oil_Weight, N' ㎎ | 베어링높이: ', Bearing_Hight, N' ㎜ | 캡높이: ', Oil_Cap_Hight, N' ㎜'),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_OIL_INJECTION WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
----- 열 융착 수신 (USP_SET_THERMAL_STICKING)
---IF OBJECT_ID('dbo.USP_SET_THERMAL_STICKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_THERMAL_STICKING;
---GO
---CREATE PROCEDURE dbo.USP_SET_THERMAL_STICKING
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_PCB_Barcode      VARCHAR(30),
---    @P_Welding_Time     VARCHAR(10),
---    @P_Welding_TEMP     VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_THERMAL_STICKING WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                PCB_Barcode     = @P_PCB_Barcode,
---                Welding_Time    = @P_Welding_Time,
---                Welding_TEMP    = @P_Welding_TEMP,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, PCB_Barcode, Welding_Time, Welding_TEMP, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_PCB_Barcode, @P_Welding_Time, @P_Welding_TEMP, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+        UNION ALL
+        -- 3. 열 융착 (300)
+        SELECT '300', N'열 융착', 3,
+               Inspection_ID, Product_ID,
+               CONCAT(N'PCB: ', PCB_Barcode, N' | 접합시간: ', Welding_Time, N'초 | 접합온도: ', Welding_TEMP, N'℃'),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_THERMAL_STICKING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Equipment_ID  = @P_Equipment_ID,
---            @P_Worker_ID     = @P_Worker_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Start_DT      = @P_Start_DT,
---            @P_End_DT        = @P_End_DT,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_PCB_Barcode   = @P_PCB_Barcode,
---            @P_User_ID       = @P_User_ID;
+        UNION ALL
+        -- 4. 몰드 납땜 (330)
+        SELECT '330', N'몰드 납땜', 4,
+               Inspection_ID, Product_ID,
+               CONCAT(N'PCB: ', PCB_Barcode, N' | 납땜판정: ', Soldering),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_MOLD_SOLDERING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+        UNION ALL
+        -- 5. 코일 납땜 (400)
+        SELECT '400', N'코일 납땜', 5,
+               Inspection_ID, Product_ID,
+               CONCAT(N'납땜판정: ', Soldering),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_COIL_SOLDERING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
----- 코일 납땜 수신 (USP_SET_COIL_SOLDERING)
---IF OBJECT_ID('dbo.USP_SET_COIL_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_COIL_SOLDERING;
---GO
---CREATE PROCEDURE dbo.USP_SET_COIL_SOLDERING
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_Soldering        VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_COIL_SOLDERING WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Soldering       = @P_Soldering,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Soldering, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+        UNION ALL
+        -- 6. 밸런싱 (530)
+        SELECT '530', N'밸런싱', 6,
+               Inspection_ID, Product_ID,
+               CONCAT(N'Impeller SN: ', Impeller_SN, N' | 밸런싱값: ', Balance_Amount),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_BALANCING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_User_ID       = @P_User_ID;
+        UNION ALL
+        -- 7. 납땜 AOI (800)
+        SELECT '800', N'납땜 AOI', 7,
+               Inspection_ID, Product_ID,
+               CONCAT(N'Housing SN: ', Housing_SN, N' | AOI판정: ', Soldering),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_SOLDER_AOI WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+        UNION ALL
+        -- 8. EOL 검사 (1100)
+        SELECT '1100', N'EOL 검사', 8,
+               Inspection_ID, Product_ID,
+               CONCAT(N'전압: ', Voltage, N'㎷ | 전류: ', ICurrent, N'㎷ | RPM: ', RPM, N' | 써미스터: ', Thermistor_R, N'Ω'),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_EOL_TEST WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
----- 납땜 AOI 수신 (USP_SET_SOLDER_AOI)
---IF OBJECT_ID('dbo.USP_SET_SOLDER_AOI', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_SOLDER_AOI;
---GO
---CREATE PROCEDURE dbo.USP_SET_SOLDER_AOI
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_Housing_SN       VARCHAR(30),
---    @P_Soldering        VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_SOLDER_AOI WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Housing_SN      = @P_Housing_SN,
---                Soldering       = @P_Soldering,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, Housing_SN, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Housing_SN, @P_Soldering, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+        UNION ALL
+        -- 9. NVH 검사 (1200)
+        SELECT '1200', N'NVH 검사', 9,
+               Inspection_ID, Product_ID,
+               N'소음/진동(NVH) 검사 수행',
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_NVH_TEST WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_Housing_SN    = @P_Housing_SN,
---            @P_User_ID       = @P_User_ID;
+        UNION ALL
+        -- 10. 핀 휘어짐 검사 (1300)
+        SELECT '1300', N'핀 휘어짐 검사', 10,
+               Inspection_ID, Product_ID,
+               N'커넥터 핀 휘어짐 비전 검사',
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_PIN_BENT_TEST WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+        UNION ALL
+        -- 11. 포장 (1500)
+        SELECT '1500', N'포장', 11,
+               Inspection_ID, Product_ID,
+               CONCAT(N'포장수량: ', Product_QTY, N' EA | 포장중량: ', Packing_Weight, N' kg'),
+               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
+        FROM dbo.TB_PACKING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
+    )
+    SELECT 
+        Process_CD,
+        Process_NM,
+        Seq,
+        Inspection_ID,
+        Product_ID,
+        Measure_Summary,
+        ISNULL(Result_CD, '-') AS Result_CD,
+        ISNULL(Error_CD, '-')  AS Error_CD,
+        Start_DT,
+        End_DT,
+        Created_By,
+        CONVERT(VARCHAR(19), Created_DT, 120) AS Created_DT
+    FROM UnifiedHistory
+    ORDER BY Seq ASC, Created_DT ASC;
+END;
+GO
 
----- 몰드 납땜 수신 (USP_SET_MOLD_SOLDERING)
---IF OBJECT_ID('dbo.USP_SET_MOLD_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_MOLD_SOLDERING;
---GO
---CREATE PROCEDURE dbo.USP_SET_MOLD_SOLDERING
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_PCB_Barcode      VARCHAR(30),
---    @P_Soldering        VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_MOLD_SOLDERING WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                PCB_Barcode     = @P_PCB_Barcode,
---                Soldering       = @P_Soldering,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, PCB_Barcode, Soldering, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_PCB_Barcode, @P_Soldering, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+-- ============================================================================
+-- 실시간 생산 현황 대시보드 집계 프로시저 (USP_GET_DASHBOARD_SUMMARY)
+-- ============================================================================
+IF OBJECT_ID('dbo.USP_GET_DASHBOARD_SUMMARY', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_DASHBOARD_SUMMARY;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_GET_DASHBOARD_SUMMARY
+    @P_Base_Date DATE = NULL    -- 기준일자 (미입력 시 오늘 날짜)
+AS
+BEGIN
+    SET NOCOUNT ON;
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_PCB_Barcode   = @P_PCB_Barcode,
---            @P_User_ID       = @P_User_ID;
+    IF @P_Base_Date IS NULL
+        SET @P_Base_Date = CAST(SYSUTCDATETIME() AS DATE);
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+    -- =========================================================================
+    -- Result Set 1: 상단 4대 핵심 KPI 요약 (kpi)
+    -- =========================================================================
+    SELECT 
+        ISNULL(SUM(WO.Plan_QTY), 0)                                     AS Total_Plan_QTY,      -- 총 생산 계획 수량
+        ISNULL(SUM(PM.Good_QTY), 0)                                     AS Total_Good_QTY,      -- 양품 생산 수량 (OK)
+        ISNULL(SUM(PM.Defect_QTY), 0)                                   AS Total_Defect_QTY,    -- 불량 발생 수량 (NG)
+        ISNULL(SUM(PM.WIP_QTY), 0)                                      AS Total_WIP_QTY,       -- 공정 재공품 (WIP)
+        COUNT(DISTINCT CASE WHEN WO.Status_CD IN ('CFM', 'PRD') THEN WO.WO_NO END) AS Active_WO_Cnt -- 가동 지시 건수
+    FROM dbo.TB_WORK_ORDER WO
+    LEFT JOIN (
+        SELECT 
+            WO_NO,
+            SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END)           AS Good_QTY,
+            SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END)           AS Defect_QTY,
+            SUM(CASE WHEN ISNULL(Result_CD, '') = '' THEN 1 ELSE 0 END) AS WIP_QTY
+        FROM dbo.TB_PRODUCT_MASTER
+        WHERE Use_YN = 'Y'
+        GROUP BY WO_NO
+    ) PM ON WO.WO_NO = PM.WO_NO
+    WHERE WO.Use_YN = 'Y'
+      AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
+      AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE) AND CAST(WO.End_Plan_DT AS DATE);
 
----- 밸런싱 수신 (USP_SET_BALANCING)
---IF OBJECT_ID('dbo.USP_SET_BALANCING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_BALANCING;
---GO
---CREATE PROCEDURE dbo.USP_SET_BALANCING
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_Impeller_SN      VARCHAR(30),
---    @P_Balance_Amount   VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_BALANCING WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Impeller_SN     = @P_Impeller_SN,
---                Balance_Amount  = @P_Balance_Amount,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, Impeller_SN, Balance_Amount, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Impeller_SN, @P_Balance_Amount, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
+    -- =========================================================================
+    -- Result Set 2: 공정별 재공 및 양품/불량 현황 (process_stats)
+    -- =========================================================================
+    SELECT 
+        P.Process_CD                                                    AS Process_CD,          -- 공정코드
+        P.Process_NM                                                    AS Process_NM,          -- 공정명
+        ISNULL(SUM(CASE WHEN PM.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,              -- 양품(OK) 건수
+        ISNULL(SUM(CASE WHEN PM.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt               -- 불량(NG) 건수
+    FROM dbo.TB_PROCESS P
+    LEFT JOIN dbo.TB_PRODUCT_MASTER PM 
+        ON (PM.Process_ID = P.Process_CD OR PM.Process_ID = P.Process_ID)
+       AND PM.Use_YN = 'Y'
+       AND CAST(ISNULL(PM.Modified_DT, PM.Created_DT) AS DATE) = @P_Base_Date
+    WHERE P.Use_YN = 'Y'
+    GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
+    ORDER BY P.Sequence_NO ASC;
 
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_Impeller_SN   = @P_Impeller_SN,
---            @P_User_ID       = @P_User_ID;
+    -- =========================================================================
+    -- Result Set 3: 불량 유형별 점유율 Top 5 (defect_stats)
+    -- =========================================================================
+    SELECT TOP 5
+        PM.Error_CD                                                     AS Error_CD,            -- 불량코드
+        ISNULL(DC.Defect_NM, PM.Error_CD)                               AS Defect_NM,           -- 불량명
+        COUNT(PM.Product_ID)                                            AS Defect_Cnt           -- 불량 건수
+    FROM dbo.TB_PRODUCT_MASTER PM
+    LEFT JOIN dbo.TB_DEFECT_CODE DC 
+        ON PM.Error_CD = DC.Defect_CD
+    WHERE PM.Use_YN = 'Y'
+      AND PM.Result_CD = 'NG'
+      AND ISNULL(PM.Error_CD, '') <> ''
+      AND CAST(ISNULL(PM.Modified_DT, PM.Created_DT) AS DATE) = @P_Base_Date
+    GROUP BY PM.Error_CD, DC.Defect_NM
+    ORDER BY Defect_Cnt DESC;
 
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
-
----- EOL 검사 수신 (USP_SET_EOL_TEST)
---IF OBJECT_ID('dbo.USP_SET_EOL_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_EOL_TEST;
---GO
---CREATE PROCEDURE dbo.USP_SET_EOL_TEST
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_Voltage          VARCHAR(10),
---    @P_Current          VARCHAR(10),
---    @P_RPM              VARCHAR(10),
---    @P_Thermistor_R     VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_EOL_TEST WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Voltage         = @P_Voltage,
---                ＩCurrent       = @P_ICurrent,
---                RPM             = @P_RPM,
---                Thermistor_R    = @P_Thermistor_R,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, Voltage, [Current], RPM, Thermistor_R, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Voltage, @P_Current, @P_RPM, @P_Thermistor_R, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
-
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_User_ID       = @P_User_ID;
-
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
-
----- NVH 검사 수신 (USP_SET_NVH_TEST)
---IF OBJECT_ID('dbo.USP_SET_NVH_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_NVH_TEST;
---GO
---CREATE PROCEDURE dbo.USP_SET_NVH_TEST
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_NVH_TEST WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, WO_NO, Lot_NO, Process_ID, Equipment_ID, Worker_ID, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
-
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_User_ID       = @P_User_ID;
-
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
-
----- 핀 휘어짐 검사 수신 (USP_SET_PIN_BENT_TEST)
---IF OBJECT_ID('dbo.USP_SET_PIN_BENT_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PIN_BENT_TEST;
---GO
---CREATE PROCEDURE dbo.USP_SET_PIN_BENT_TEST
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_WO_NO            VARCHAR(20),
---    @P_Lot_NO           VARCHAR(10),
---    @P_Process_ID       VARCHAR(30),
---    @P_Equipment_ID     VARCHAR(10),
---    @P_Worker_ID        VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_PIN_BENT_TEST WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, Process_ID, Equipment_ID, Worker_ID, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
-
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_WO_NO         = @P_WO_NO,
---            @P_Lot_NO        = @P_Lot_NO,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_User_ID       = @P_User_ID;
-
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
-
----- 포장 수신 (USP_SET_PACKING)
---IF OBJECT_ID('dbo.USP_SET_PACKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PACKING;
---GO
---CREATE PROCEDURE dbo.USP_SET_PACKING
---    @P_Worker_ID        VARCHAR(10),
---    @P_Inspection_ID    VARCHAR(20),
---    @P_Product_ID       VARCHAR(20),
---    @P_Process_ID       VARCHAR(30),
---    @P_Product_QTY      VARCHAR(10),
---    @P_Packing_Weight   VARCHAR(10),
---    @P_NCount           VARCHAR(10) = '1',
---    @P_Start_DT         VARCHAR(10),
---    @P_End_DT           VARCHAR(10) = NULL,
---    @P_PCheck           VARCHAR(5)  = NULL,
---    @P_Result_CD        VARCHAR(5)  = NULL,
---    @P_Error_CD         VARCHAR(5)  = NULL,
---    @P_Use_YN           CHAR(1)     = 'Y',
---    @P_User_ID          VARCHAR(10) = 'SYSTEM'
---AS
---BEGIN
---    SET NOCOUNT ON;
---    BEGIN TRANSACTION;
---    BEGIN TRY
---        MERGE INTO dbo.TB_PACKING WITH (HOLDLOCK) AS T
---        USING (SELECT @P_Inspection_ID AS Inspection_ID) AS S
---        ON (T.Inspection_ID = S.Inspection_ID)
---        WHEN MATCHED THEN
---            UPDATE SET 
---                Product_ID      = @P_Product_ID,
---                WO_NO           = @P_WO_NO,
---                Lot_NO          = @P_Lot_NO,
---                Process_ID      = @P_Process_ID,
---                Equipment_ID    = @P_Equipment_ID,
---                Worker_ID       = @P_Worker_ID,
---                Product_QTY     = @P_Product_QTY,
---                Packing_Weight  = @P_Packing_Weight,
---                NCount          = @P_NCount,
---                Start_DT        = @P_Start_DT,
---                End_DT          = @P_End_DT,
---                PCheck          = @P_PCheck,
---                Result_CD       = @P_Result_CD,
---                Error_CD        = @P_Error_CD,
---                Use_YN          = @P_Use_YN,
---                Modified_By     = @P_User_ID,
---                Modified_DT     = SYSUTCDATETIME()
---        WHEN NOT MATCHED THEN
---            INSERT (Inspection_ID, Product_ID, Process_ID, Equipment_ID, Worker_ID, Product_QTY, Packing_Weight, NCount, Start_DT, End_DT, PCheck, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
---            VALUES (@P_Inspection_ID, @P_Product_ID, @P_Process_ID, @P_Equipment_ID, @P_Worker_ID, @P_Product_QTY, @P_Packing_Weight, @P_NCount, @P_Start_DT, @P_End_DT, @P_PCheck, @P_Result_CD, @P_Error_CD, @P_Use_YN, @P_User_ID, SYSUTCDATETIME());
-
---        EXEC dbo.USP_SET_PRODUCT_MASTER
---            @P_Product_ID    = @P_Product_ID,
---            @P_Process_ID    = @P_Process_ID,
---            @P_Equipment_ID  = @P_Equipment_ID,
---            @P_Worker_ID     = @P_Worker_ID,
---            @P_Inspection_ID = @P_Inspection_ID,
---            @P_NCount        = @P_NCount,
---            @P_Result_CD     = @P_Result_CD,
---            @P_Error_CD      = @P_Error_CD,
---            @P_Process_State = 'END',
---            @P_User_ID       = @P_User_ID;
-
---        COMMIT TRANSACTION;
---    END TRY
---    BEGIN CATCH
---        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
---        THROW;
---    END CATCH
---END;
---GO
+    -- =========================================================================
+    -- Result Set 4: 작업지시별 실시간 진척 현황 (work_orders)
+    -- =========================================================================
+    SELECT 
+        WO.WO_NO                                                        AS WO_NO,               -- 작업지시번호
+        WO.Model_CD                                                     AS Model_CD,            -- 모델코드
+        ISNULL(M.Model_NM, WO.Model_CD)                                 AS Model_NM,            -- 모델명
+        WO.Plan_QTY                                                     AS Plan_QTY,            -- 계획수량
+        ISNULL(PM.Good_QTY, 0)                                          AS Good_QTY,            -- 양품수량
+        ISNULL(PM.Defect_QTY, 0)                                        AS Defect_QTY,          -- 불량수량
+        WO.Status_CD                                                    AS Status_CD,           -- 상태코드 (CFM, PRD, CC)
+        ISNULL(C_STA.Name, WO.Status_CD)                                AS Status_NM,           -- 상태명
+        CONVERT(VARCHAR(10), WO.End_Plan_DT, 120)                       AS End_Plan_DT          -- 완료예정일
+    FROM dbo.TB_WORK_ORDER WO
+    LEFT JOIN dbo.TB_MODEL M 
+        ON WO.Model_CD = M.Model_CD
+    LEFT JOIN dbo.TB_COMM_CODE C_STA 
+        ON C_STA.Group_CD = 'STA001' AND C_STA.Code = WO.Status_CD
+    LEFT JOIN (
+        SELECT 
+            WO_NO,
+            SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END) AS Good_QTY,
+            SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY
+        FROM dbo.TB_PRODUCT_MASTER
+        WHERE Use_YN = 'Y'
+        GROUP BY WO_NO
+    ) PM ON WO.WO_NO = PM.WO_NO
+    WHERE WO.Use_YN = 'Y'
+      AND WO.Status_CD IN ('PRD', 'CFM', 'CC')
+    ORDER BY 
+        CASE WO.Status_CD WHEN 'PRD' THEN 1 WHEN 'CFM' THEN 2 ELSE 3 END ASC,
+        WO.End_Plan_DT ASC,
+        WO.WO_NO ASC;
+END;
+GO
