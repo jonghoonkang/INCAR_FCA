@@ -26,7 +26,7 @@ SELECT * FROM dbo.TB_GROUP_COMM_CODE
 DELETE FROM  dbo.TB_COMM_CODE
 
 BULK INSERT dbo.TB_COMM_CODE
-FROM 'D:\Project\AMOMES\INCAR_FCA\ddl\TB_COMM_CODe.csv' -- SQL Server가 설치된 서버(혹은 접근 가능한 공유 폴더)의 파일 경로
+FROM 'D:\Project\AMOMES\INCAR_FCA\ddl\TB_COMM_CODE.csv' -- SQL Server가 설치된 서버(혹은 접근 가능한 공유 폴더)의 파일 경로
 WITH (
     FIRSTROW = 2,                -- 헤더가 있다면 2로 설정 (첫 줄 스킵)
     FIELDTERMINATOR = ',',      -- 열 구분자 (CSV는 콤마 ',', TXT는 탭 '\t' 등)

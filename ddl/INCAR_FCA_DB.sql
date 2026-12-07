@@ -298,9 +298,10 @@ GO
 IF OBJECT_ID('dbo.TB_WORK_SKILL', 'U') IS NOT NULL DROP TABLE dbo.TB_WORK_SKILL;
 GO
 CREATE TABLE dbo.TB_WORK_SKILL (
-    Work_Skill_ID       VARCHAR(10)     NOT NULL,   -- 작업자 자격 ID
+    Seq_NO              BIGINT IDENTITY(1,1) NOT NULL,  -- 스킬 식별 순번
+    Work_Skill_ID       VARCHAR(30)     NOT NULL,   -- 작업자 자격 ID
     User_ID             VARCHAR(10)     NOT NULL,   -- 작업자 ID
-    Process_ID          VARCHAR(30)     NOT NULL,   -- 공정 ID
+    Process_CD          VARCHAR(30)     NOT NULL,   -- 공정 CD
     Skill_Level_CD      VARCHAR(10)     NOT NULL,   -- 숙련도
     Certified_DT        DATETIME2(0)    NOT NULL,   -- 자격 취득일
     Expired_DT          DATETIME2(0)    NULL,       -- 자격 만료일
@@ -917,7 +918,6 @@ CREATE TABLE dbo.TB_THERMAL_STICKING (
     Inspection_ID       VARCHAR(20)     NOT NULL,   -- 공정 검사 ID
     Product_ID          VARCHAR(20)     NOT NULL,   -- 상품 ID
     Process_ID          VARCHAR(30)     NOT NULL,   -- 공정 ID
-    PCB_Barcode         VARCHAR(30)     NOT NULL,   -- PCB Barcode
     Welding_Time        VARCHAR(10)     NOT NULL,   -- 접합 시간 (초)
     Welding_TEMP        VARCHAR(10)     NOT NULL,   -- 접합 온도 (℃)
     NCount              VARCHAR(10)     NOT NULL,   -- INSPECTION_RESULT 에서 Inspection_ID or Product_ID 의 count 로 업데이트
@@ -967,7 +967,6 @@ CREATE TABLE dbo.TB_SOLDER_AOI (
     Inspection_ID       VARCHAR(20)     NOT NULL,   -- 공정 검사 ID
     Product_ID          VARCHAR(20)     NOT NULL,   -- 상품 ID
     Process_ID          VARCHAR(30)     NOT NULL,   -- 공정 ID
-    Housing_SN          VARCHAR(30)     NOT NULL,   -- Housing Serial NO
     Soldering           VARCHAR(10)     NOT NULL,   -- 납땜 정상 여부 (OK, NG)
     NCount              VARCHAR(10)     NOT NULL,   -- INSPECTION_RESULT 에서 Inspection_ID or Product_ID 의 count 로 업데이트
     Start_DT            VARCHAR(10)     NOT NULL,   -- 검사 시작시간
@@ -992,7 +991,6 @@ CREATE TABLE dbo.TB_MOLD_SOLDERING (
     Inspection_ID       VARCHAR(20)     NOT NULL,   -- 공정 검사 ID
     Product_ID          VARCHAR(20)     NOT NULL,   -- 상품 ID
     Process_ID          VARCHAR(30)     NOT NULL,   -- 공정 ID
-    PCB_Barcode         VARCHAR(30)     NOT NULL,   -- PCB Barcode
     Soldering           VARCHAR(10)     NOT NULL,   -- 납땜 정상 여부 (OK, NG)
     NCount              VARCHAR(10)     NOT NULL,   -- INSPECTION_RESULT 에서 Inspection_ID or Product_ID 의 count 로 업데이트
     Start_DT            VARCHAR(10)     NOT NULL,   -- 검사 시작시간
@@ -1017,7 +1015,6 @@ CREATE TABLE dbo.TB_BALANCING (
     Inspection_ID       VARCHAR(20)     NOT NULL,   -- 공정 검사 ID
     Product_ID          VARCHAR(20)     NOT NULL,   -- 상품 ID
     Process_ID          VARCHAR(30)     NOT NULL,   -- 공정 ID
-    Impeller_SN         VARCHAR(30)     NOT NULL,   -- Impeller Serial NO
     Balance_Amount      VARCHAR(10)     NOT NULL,   -- 밸런싱 값
     NCount              VARCHAR(10)     NOT NULL,   -- INSPECTION_RESULT 에서 Inspection_ID or Product_ID 의 count 로 업데이트
     Start_DT            VARCHAR(10)     NOT NULL,   -- 검사 시작시간
@@ -1133,6 +1130,35 @@ CREATE TABLE dbo.TB_PACKING (
 );
 GO
 
+
+-- TB_PRODUCT_MASTER 작업지시별 제품 조회 최적화
+DROP INDEX IF EXISTS IX_TB_PRODUCT_MASTER_WO_NO ON dbo.TB_PRODUCT_MASTER;
+GO
+CREATE NONCLUSTERED INDEX IX_TB_PRODUCT_MASTER_WO_NO
+ON dbo.TB_PRODUCT_MASTER (WO_NO, Use_YN)
+INCLUDE (Product_ID, Result_CD, Error_CD);
+GO
+
+-- 11개 공정 테이블 일괄 인덱스 생성 스크립트
+DECLARE @Tables TABLE (TblName SYSNAME);
+INSERT INTO @Tables VALUES 
+    ('TB_RESISTANCE_TEST'), ('TB_OIL_INJECTION'), ('TB_THERMAL_STICKING'),
+    ('TB_MOLD_SOLDERING'),  ('TB_COIL_SOLDERING'), ('TB_BALANCING'),
+    ('TB_SOLDER_AOI'),      ('TB_EOL_TEST'),       ('TB_NVH_TEST'),
+    ('TB_PIN_BENT_TEST'),   ('TB_PACKING');
+
+DECLARE @SQL NVARCHAR(MAX) = '';
+SELECT @SQL += '
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = ''IX_' + TblName + '_DASH'' AND object_id = OBJECT_ID(''dbo.' + TblName + '''))
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_' + TblName + '_DASH
+    ON dbo.' + TblName + ' (Use_YN, Product_ID)
+    INCLUDE (Process_ID, Result_CD, Error_CD, Created_DT, Modified_DT);
+END;'
+FROM @Tables;
+
+EXEC sp_executesql @SQL;
+GO
 
 -- ============================================================================
 -- 3. 언어 테이블 (Language)

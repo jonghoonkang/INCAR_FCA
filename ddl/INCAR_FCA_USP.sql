@@ -61,7 +61,9 @@ GO
 -- 공통 코드 / 마스터 데이터 수신 프로시저
 -- ============================================================================
 
+-------------------------------------------------------------------------------
 -- 그룹 공통코드 등록/수정 (USP_SET_GROUP_COMM_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_GROUP_COMM_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_GROUP_COMM_CODE;
 GO
 CREATE PROCEDURE dbo.USP_SET_GROUP_COMM_CODE
@@ -95,7 +97,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 그룹 공통코드 조회 (USP_GET_GROUP_COMM_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_GROUP_COMM_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_GROUP_COMM_CODE;
 GO
 CREATE PROCEDURE dbo.USP_GET_GROUP_COMM_CODE
@@ -119,7 +123,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공통코드 등록/수정 (USP_SET_COMM_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_COMM_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_COMM_CODE;
 GO
 CREATE PROCEDURE dbo.USP_SET_COMM_CODE
@@ -162,7 +168,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공통코드 조회 (USP_GET_COMM_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_COMM_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_COMM_CODE;
 GO
 CREATE PROCEDURE dbo.USP_GET_COMM_CODE
@@ -185,7 +193,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 모델 마스터 등록/수정 (USP_SET_MODEL)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_MODEL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_MODEL;
 GO
 CREATE PROCEDURE dbo.USP_SET_MODEL
@@ -231,7 +241,346 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
+-- 작업자의 공정별 자격 목록 조회 (USP_GET_WORK_SKILLS)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_WORK_SKILLS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_WORK_SKILLS;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_GET_WORK_SKILLS
+    @P_User_ID VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT  S.Seq_NO,
+            S.Work_Skill_ID,
+            S.User_ID,
+            S.Process_CD,
+            ISNULL(P.Process_NM, S.Process_CD)          AS Process_NM,
+            S.Skill_Level_CD,
+            ISNULL(L.Name, S.Skill_Level_CD)            AS Skill_Level_NM,
+            CONVERT(VARCHAR(8), S.Certified_DT, 112)    AS Certified_DT,
+            CONVERT(VARCHAR(8), S.Expired_DT, 112)      AS Expired_DT,
+            S.Use_YN,
+            S.Description,
+            S.Modified_By,
+            CONVERT(VARCHAR(19), S.Modified_DT, 120)    AS Modified_DT
+      FROM  dbo.TB_WORK_SKILL S
+      LEFT JOIN (
+          SELECT Process_CD, MAX(Process_NM) AS Process_NM
+          FROM dbo.TB_PROCESS
+          GROUP BY Process_CD
+      ) P ON P.Process_CD = S.Process_CD
+      LEFT JOIN dbo.TB_COMM_CODE L ON L.Group_CD = 'LEV001' AND L.Code = S.Skill_Level_CD
+     WHERE S.User_ID = LTRIM(RTRIM(@P_User_ID))
+     ORDER BY S.Seq_NO ASC;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업자 공정별 자격 개별 수정 (USP_SET_WORK_SKILL)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_WORK_SKILL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_WORK_SKILL;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_SET_WORK_SKILL
+    @P_Work_Skill_ID  VARCHAR(30),
+    @P_Skill_Level_CD VARCHAR(10),
+    @P_Certified_DT   VARCHAR(10),        -- '20261205' 또는 '2026-12-05'
+    @P_Expired_DT     VARCHAR(10) = NULL, -- 미입력 시 NULL
+    @P_Use_YN         CHAR(1)     = 'Y',
+    @P_Description    VARCHAR(50) = NULL,
+    @P_Worker_ID      VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @SkillID VARCHAR(30) = LTRIM(RTRIM(@P_Work_Skill_ID));
+    DECLARE @ActorID VARCHAR(10) = ISNULL(NULLIF(LTRIM(RTRIM(@P_Worker_ID)), ''), 'SYSTEM');
+    DECLARE @CertStr VARCHAR(8)  = REPLACE(LTRIM(RTRIM(@P_Certified_DT)), '-', '');
+    DECLARE @ExpStr  VARCHAR(8)  = NULLIF(REPLACE(LTRIM(RTRIM(ISNULL(@P_Expired_DT, ''))), '-', ''), '');
+
+    BEGIN TRY
+        IF NOT EXISTS (SELECT 1 FROM dbo.TB_WORK_SKILL WHERE Work_Skill_ID = @SkillID)
+        BEGIN
+            SELECT 'NG' AS RESULT, N'존재하지 않는 작업 자격 ID입니다.' AS Message;
+            RETURN;
+        END
+
+        IF TRY_CAST(@CertStr AS DATETIME2(0)) IS NULL
+        BEGIN
+            SELECT 'NG' AS RESULT, N'자격 취득일 형식이 올바르지 않습니다. (YYYYMMDD)' AS Message;
+            RETURN;
+        END
+
+        IF @ExpStr IS NOT NULL AND TRY_CAST(@ExpStr AS DATETIME2(0)) IS NULL
+        BEGIN
+            SELECT 'NG' AS RESULT, N'자격 만료일 형식이 올바르지 않습니다. (YYYYMMDD)' AS Message;
+            RETURN;
+        END
+
+        IF @ExpStr IS NOT NULL AND CAST(@ExpStr AS DATETIME2(0)) < CAST(@CertStr AS DATETIME2(0))
+        BEGIN
+            SELECT 'NG' AS RESULT, N'자격 만료일은 취득일보다 빠를 수 없습니다.' AS Message;
+            RETURN;
+        END
+
+        UPDATE dbo.TB_WORK_SKILL
+           SET Skill_Level_CD = LTRIM(RTRIM(@P_Skill_Level_CD)),
+               Certified_DT   = CAST(@CertStr AS DATETIME2(0)),
+               Expired_DT     = CASE WHEN @ExpStr IS NULL THEN NULL ELSE CAST(@ExpStr AS DATETIME2(0)) END,
+               Use_YN         = ISNULL(@P_Use_YN, 'Y'),
+               Description    = NULLIF(LTRIM(RTRIM(@P_Description)), ''),
+               Modified_By    = @ActorID,
+               Modified_DT    = SYSUTCDATETIME()
+         WHERE Work_Skill_ID = @SkillID;
+
+        SELECT 'OK' AS RESULT, N'공정 자격 정보가 수정되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        SELECT 'NG' AS RESULT, ERROR_MESSAGE() AS Message;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업자 공정별 자격 일괄 등록 (USP_SET_WORK_SKILLS)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_WORK_SKILLS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_WORK_SKILLS;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_SET_WORK_SKILLS
+    @P_User_ID              VARCHAR(10),
+    @P_Checked_Processes    VARCHAR(MAX) = '',  -- 체크된 공정CD 목록 (예: '100,200,300')
+    @P_Login_ID             VARCHAR(10)  = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @TargetID  VARCHAR(10)  = LTRIM(RTRIM(@P_User_ID));
+    DECLARE @ActorID   VARCHAR(10)  = ISNULL(NULLIF(LTRIM(RTRIM(@P_Login_ID)), ''), 'SYSTEM');
+    DECLARE @NowKST    DATETIME2(0) = DATEADD(HOUR, 9, SYSUTCDATETIME());
+    DECLARE @YearMonth CHAR(6)      = FORMAT(@NowKST, 'yyyyMM');
+    DECLARE @CertDate  DATETIME2(0) = CAST(CONVERT(VARCHAR(8), @NowKST, 112) AS DATETIME2(0));
+
+    -- 체크된 공정 코드 테이블 변수화
+    DECLARE @CheckedTbl TABLE (Process_CD VARCHAR(10) PRIMARY KEY);
+    INSERT INTO @CheckedTbl (Process_CD)
+    SELECT DISTINCT LTRIM(RTRIM(value))
+    FROM STRING_SPLIT(ISNULL(@P_Checked_Processes, ''), ',')
+    WHERE LTRIM(RTRIM(value)) <> '';
+
+    -- 전체 활성 공정(TB_PROCESS)을 순회하며 자격 등록 또는 Use_YN 동기화
+    DECLARE @ProcCD     VARCHAR(10);
+    DECLARE @NormProcCD VARCHAR(10);
+    DECLARE @SkillUseYN CHAR(1);
+    DECLARE @Prefix     VARCHAR(25);
+    DECLARE @NextSeq    INT;
+    DECLARE @NewSkillID VARCHAR(30);
+
+    DECLARE proc_cursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT Process_CD
+        FROM dbo.TB_PROCESS
+        WHERE Use_YN = 'Y'
+        ORDER BY Sequence_NO, Process_CD ASC;
+
+    OPEN proc_cursor;
+    FETCH NEXT FROM proc_cursor INTO @ProcCD;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SET @SkillUseYN = CASE WHEN EXISTS (SELECT 1 FROM @CheckedTbl WHERE Process_CD = @ProcCD) THEN 'Y' ELSE 'N' END;
+
+        IF EXISTS (SELECT 1 FROM dbo.TB_WORK_SKILL WHERE User_ID = @TargetID AND Process_CD = @ProcCD)
+        BEGIN
+        SET @NormProcCD = UPPER(@ProcCD);
+        SET @SkillUseYN = CASE WHEN EXISTS (SELECT 1 FROM @CheckedTbl WHERE Process_CD = @NormProcCD) THEN 'Y' ELSE 'N' END;
+        END
+
+        IF EXISTS (SELECT 1 FROM dbo.TB_WORK_SKILL WHERE User_ID = @TargetID AND UPPER(LTRIM(RTRIM(Process_CD))) = @NormProcCD)
+        BEGIN
+            UPDATE dbo.TB_WORK_SKILL
+               SET Use_YN      = @SkillUseYN,
+                   Modified_By = @ActorID,
+                   Modified_DT = SYSUTCDATETIME()
+             WHERE User_ID = @TargetID
+               AND UPPER(LTRIM(RTRIM(Process_CD))) = @NormProcCD;
+        END
+        ELSE
+        BEGIN
+            SET @Prefix = 'SKL-' + @YearMonth + '-' + @ProcCD + '-';
+
+            SELECT @NextSeq = ISNULL(MAX(TRY_CAST(RIGHT(Work_Skill_ID, 4) AS INT)), 0) + 1
+            FROM dbo.TB_WORK_SKILL WITH (UPDLOCK, HOLDLOCK)
+            WHERE Work_Skill_ID LIKE @Prefix + '%';
+
+            SET @NewSkillID = @Prefix + RIGHT('0000' + CAST(@NextSeq AS VARCHAR(4)), 4);
+
+            INSERT INTO dbo.TB_WORK_SKILL (
+                Work_Skill_ID, User_ID, Process_CD, Skill_Level_CD,
+                Certified_DT, Expired_DT, Use_YN, Created_By, Created_DT
+            )
+            VALUES (
+                @NewSkillID,
+                @TargetID,
+                @ProcCD,
+                'BEG',
+                @CertDate,
+                NULL,
+                @SkillUseYN,
+                @ActorID,
+                SYSUTCDATETIME()
+            );
+        END
+
+        FETCH NEXT FROM proc_cursor INTO @ProcCD;
+    END
+
+    CLOSE proc_cursor;
+    DEALLOCATE proc_cursor;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 사용자 등록/수정 (USP_SET_USERS)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_USERS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_USERS;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_SET_USERS
+    @P_User_ID              VARCHAR(10),
+    @P_User_PWD             VARCHAR(20) = NULL,  -- 신규 미입력 시 '111111', 수정 미입력 시 기존 유지
+    @P_Dept_CD              VARCHAR(30) = NULL,
+    @P_Position_CD          VARCHAR(30) = NULL,
+    @P_Permission_CD        VARCHAR(10),
+    @P_User_NM              VARCHAR(30),
+    @P_Use_YN               CHAR(1)     = 'Y',
+    @P_Description          VARCHAR(50) = NULL,
+    @P_Checked_Processes    VARCHAR(MAX) = '',  -- 체크된 공정CD 목록 (예: '100,200,300')
+    @P_Login_ID             VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @TargetID  VARCHAR(10) = LTRIM(RTRIM(@P_User_ID));
+    DECLARE @CleanPWD  VARCHAR(20) = NULLIF(LTRIM(RTRIM(@P_User_PWD)), '');
+    DECLARE @ActorID   VARCHAR(10) = ISNULL(NULLIF(LTRIM(RTRIM(@P_Login_ID)), ''), 'SYSTEM');
+    DECLARE @IsUpdate  BIT         = 0;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF EXISTS (SELECT 1 FROM dbo.TB_WORKER WITH (HOLDLOCK) WHERE User_ID = @TargetID)
+            SET @IsUpdate = 1;
+
+        -- 1) 작업자 마스터 MERGE
+        MERGE INTO dbo.TB_WORKER WITH (HOLDLOCK) AS T
+        USING (SELECT @TargetID AS User_ID) AS S
+        ON (T.User_ID = S.User_ID)
+        WHEN MATCHED THEN
+            UPDATE SET
+                T.User_PWD      = ISNULL(@CleanPWD, T.User_PWD),
+                T.Dept_CD       = NULLIF(LTRIM(RTRIM(@P_Dept_CD)), ''),
+                T.Position_CD   = NULLIF(LTRIM(RTRIM(@P_Position_CD)), ''),
+                T.Permission_CD = LTRIM(RTRIM(@P_Permission_CD)),
+                T.User_NM       = LTRIM(RTRIM(@P_User_NM)),
+                T.Use_YN        = ISNULL(@P_Use_YN, 'Y'),
+                T.Description   = NULLIF(LTRIM(RTRIM(@P_Description)), ''),
+                T.Modified_By   = @ActorID,
+                T.Modified_DT   = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN
+            INSERT (
+                User_ID, User_PWD, Dept_CD, Position_CD, Permission_CD,
+                User_NM, Use_YN, Created_By, Created_DT, Description
+            )
+            VALUES (
+                @TargetID,
+                ISNULL(@CleanPWD, '111111'),
+                NULLIF(LTRIM(RTRIM(@P_Dept_CD)), ''),
+                NULLIF(LTRIM(RTRIM(@P_Position_CD)), ''),
+                LTRIM(RTRIM(@P_Permission_CD)),
+                LTRIM(RTRIM(@P_User_NM)),
+                ISNULL(@P_Use_YN, 'Y'),
+                @ActorID,
+                SYSUTCDATETIME(),
+                NULLIF(LTRIM(RTRIM(@P_Description)), '')
+            );
+
+        -- 2) 체크된 공정 코드 테이블 변수화
+        EXEC dbo.USP_SET_WORK_SKILLS
+            @P_User_ID           = @TargetID,
+            @P_Checked_Processes = @P_Checked_Processes,
+            @P_Login_ID          = @ActorID;
+
+        COMMIT TRANSACTION;
+
+        IF @IsUpdate = 0
+            SELECT 'OK' AS RESULT, N'작업자 및 전체 공정 자격이 등록되었습니다.' AS Message;
+        ELSE
+            SELECT 'OK' AS RESULT, N'작업자 및 공정 자격 정보가 수정되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        SELECT 'NG' AS RESULT, ERROR_MESSAGE() AS Message;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 사용자 조회 (USP_GET_USERS)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_USERS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_USERS;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_GET_USERS
+    @P_Search_Text VARCHAR(30) = NULL,
+    @P_Use_YN      CHAR(1)     = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Keyword VARCHAR(30) = NULLIF(LTRIM(RTRIM(@P_Search_Text)), '');
+
+    -- Result Set 1: 작업자 목록
+    SELECT  W.User_ID,
+            W.User_NM,
+            W.Dept_CD,
+            ISNULL(C_DEPT.Name, W.Dept_CD)         AS Dept_NM,
+            W.Position_CD,
+            ISNULL(C_POS.Name, W.Position_CD)      AS Position_NM,
+            W.Permission_CD,
+            ISNULL(C_PMT.Name, W.Permission_CD)    AS Permission_NM,
+            W.Last_Login_DT,
+            W.Use_YN,
+            W.Description,
+            W.Created_By,
+            CONVERT(VARCHAR(19), W.Created_DT, 120) AS Created_DT
+      FROM  dbo.TB_WORKER W
+      LEFT JOIN dbo.TB_COMM_CODE C_DEPT ON C_DEPT.Group_CD = 'DPT001' AND C_DEPT.Code = W.Position_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_POS ON C_POS.Group_CD = 'PMS001' AND C_POS.Code = W.Position_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_PMT  ON C_PMT.Group_CD = 'PMT001' AND C_PMT.Code = W.Permission_CD
+     WHERE (@P_Use_YN IS NULL OR @P_Use_YN = '' OR W.Use_YN = @P_Use_YN)
+       AND (
+           @Keyword IS NULL
+           OR W.User_ID LIKE '%' + @Keyword + '%'
+           OR W.User_NM LIKE '%' + @Keyword + '%'
+           OR W.Dept_CD LIKE '%' + @Keyword + '%'
+       )
+     ORDER BY W.Use_YN DESC, W.User_ID ASC;
+
+    ---- Result Set 2: 직급 코드 목록 (PMS001)
+    --SELECT  Code AS code, Name AS name
+    --  FROM  dbo.TB_COMM_CODE
+    -- WHERE  Group_CD = 'PMS001' AND Use_YN = 'Y'
+    -- ORDER BY Code ASC;
+
+    ---- Result Set 3: 권한 코드 목록 (PMT001)
+    --SELECT  Code AS code, Name AS name
+    --  FROM  dbo.TB_COMM_CODE
+    -- WHERE  Group_CD = 'PMT001' AND Use_YN = 'Y'
+    -- ORDER BY Code ASC;
+END;
+GO
+
+-------------------------------------------------------------------------------
 -- 모델 마스터 기준정보 조회 (USP_GET_MODEL)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_MODEL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_MODEL;
 GO
 CREATE PROCEDURE dbo.USP_GET_MODEL
@@ -257,7 +606,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정 마스터 기준정보 등록/수정 (USP_SET_PROCESS)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PROCESS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS;
 GO
 CREATE PROCEDURE dbo.USP_SET_PROCESS
@@ -301,7 +652,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정 마스터 조회 (USP_GET_PROCESS)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PROCESS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PROCESS;
 GO
 CREATE PROCEDURE dbo.USP_GET_PROCESS
@@ -315,6 +668,7 @@ BEGIN
           FROM  dbo.TB_PROCESS
          WHERE  (Process_ID = @P_Process_ID OR @P_Process_ID IS NULL)
            AND  (Process_CD = @P_Process_CD OR @P_Process_CD IS NULL)
+         ORDER BY Sequence_NO ASC;
     END TRY
     BEGIN CATCH
         EXEC USP_GetError;
@@ -323,7 +677,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 설비 마스터 등록/수정 (USP_SET_EQUIPMENT)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_EQUIPMENT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_EQUIPMENT;
 GO
 CREATE PROCEDURE dbo.USP_SET_EQUIPMENT
@@ -375,7 +731,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 설비 마스터 조회 (USP_GET_EQUIPMENT)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_EQUIPMENT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_EQUIPMENT;
 GO
 CREATE PROCEDURE dbo.USP_GET_EQUIPMENT
@@ -398,7 +756,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업지시 등록 (USP_SET_WORK_ORDER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_WORK_ORDER;
 GO
 CREATE PROCEDURE dbo.USP_SET_WORK_ORDER
@@ -486,7 +846,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업지시 조회 (USP_GET_WORK_ORDER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_WORK_ORDER;
 GO
 CREATE PROCEDURE dbo.USP_GET_WORK_ORDER
@@ -527,7 +889,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업지시별 LOT 목록 조회 (USP_GET_WORK_ORDER_LOTS)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_WORK_ORDER_LOTS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_WORK_ORDER_LOTS;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_GET_WORK_ORDER_LOTS
@@ -546,7 +910,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업지시 승인 (USP_APPROVE_WORK_ORDER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_APPROVE_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_APPROVE_WORK_ORDER;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_APPROVE_WORK_ORDER
@@ -576,6 +942,8 @@ BEGIN
                 @Status_CD     = Status_CD
           FROM  dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
          WHERE  WO_NO = @P_WO_NO;
+
+         PRINT @Status_CD
 
         IF @Status_CD IS NULL
             THROW 51002, N'존재하지 않는 작업지시 번호입니다.', 1;
@@ -695,7 +1063,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 생산품 마스터 (재공/WIP) 등록 (USP_SET_PRODUCT_MASTER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PRODUCT_MASTER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PRODUCT_MASTER;
 GO
 CREATE PROCEDURE dbo.USP_SET_PRODUCT_MASTER
@@ -756,7 +1126,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 생산품 마스터 (재공/WIP) 조회 (USP_GET_PRODUCT_MASTER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PRODUCT_MASTER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PRODUCT_MASTER;
 GO
 CREATE PROCEDURE dbo.USP_GET_PRODUCT_MASTER
@@ -827,7 +1199,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정 실적 수신/저장 (USP_SET_PROCESS_EXECUTION)
+-------------------------------------------------------------------------------
 --IF OBJECT_ID('dbo.USP_SET_PROCESS_EXECUTION', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS_EXECUTION;
 --GO
 --CREATE PROCEDURE dbo.USP_SET_PROCESS_EXECUTION
@@ -884,8 +1258,9 @@ GO
 --END;
 --GO
 
-
+-------------------------------------------------------------------------------
 -- 불량코드 등록/수정 (USP_SET_DEFECT_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_DEFECT_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_DEFECT_CODE;
 GO
 CREATE PROCEDURE dbo.USP_SET_DEFECT_CODE
@@ -926,7 +1301,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 불량코드 조회 (USP_GET_DEFECT_CODE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_DEFECT_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_DEFECT_CODE;
 GO
 CREATE PROCEDURE dbo.USP_GET_DEFECT_CODE
@@ -948,7 +1325,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정라우터 등록/수정 (USP_SET_PROCESS_ROUTE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PROCESS_ROUTE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS_ROUTE;
 GO
 CREATE PROCEDURE dbo.USP_SET_PROCESS_ROUTE
@@ -993,7 +1372,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정라우터 조회 (USP_GET_PROCESS_ROUTE)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PROCESS_ROUTE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PROCESS_ROUTE;
 GO
 CREATE PROCEDURE dbo.USP_GET_PROCESS_ROUTE
@@ -1018,7 +1399,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 공정라우터 디테일 조회 (USP_GET_PROCESS_ROUTE_DETAIL)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PROCESS_ROUTE_DETAIL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PROCESS_ROUTE_DETAIL;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_GET_ROUTE_DETAIL
@@ -1046,7 +1429,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 라우팅 상세 저장 (USP_SET_PROCESS_ROUTE_DETAIL)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PROCESS_ROUTE_DETAIL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS_ROUTE_DETAIL;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_SET_PROCESS_ROUTE_DETAIL
@@ -1103,7 +1488,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 라우팅 상세 삭제 (USP_DEL_ROUTE_DETAIL)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_DEL_ROUTE_DETAIL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_DEL_ROUTE_DETAIL;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_DEL_ROUTE_DETAIL
@@ -1124,7 +1511,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업자 등록/수정 (USP_SET_USER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_WORKER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_WORKER;
 GO
 CREATE PROCEDURE dbo.USP_SET_WORKER
@@ -1167,7 +1556,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 작업자 조회 (USP_GET_WORKER)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_WORKER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_WORKER;
 GO
 CREATE PROCEDURE dbo.USP_GET_WORKER
@@ -1197,7 +1588,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 로그인 이력 등록 (USP_SET_LOGIN_HISTORY)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_LOGIN_HISTORY', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_LOGIN_HISTORY;
 GO
 CREATE PROCEDURE dbo.USP_SET_LOGIN_HISTORY
@@ -1219,7 +1612,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 로그인 이력 조회 (USP_GET_LOGIN_HISTORY)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_LOGIN_HISTORY', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_LOGIN_HISTORY;
 GO
 CREATE PROCEDURE dbo.USP_GET_LOGIN_HISTORY
@@ -1243,7 +1638,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 로그인 (USP_WORKER_LOGIN)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_WORKER_LOGIN', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_WORKER_LOGIN;
 GO
 CREATE PROCEDURE dbo.USP_WORKER_LOGIN
@@ -1287,7 +1684,8 @@ BEGIN
             @P_Client_IP    = @P_Client_IP,
             @P_QR_YN        = @P_QR_YN;
 
-        SELECT  User_ID, User_NM, Position_CD, Permission_CD, @P_Client_IP AS Client_IP
+        SELECT  'OK' AS RESULT,
+                User_ID, User_NM, Position_CD, Permission_CD, @P_Client_IP AS Client_IP
         FROM    dbo.TB_WORKER
         WHERE   User_ID = @User_ID AND Use_YN = 'Y';
         
@@ -1300,7 +1698,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 다국어 (USP_GET_LANG_DICT)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_LANG_DICT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_LANG_DICT;
 GO
 CREATE PROCEDURE dbo.USP_GET_LANG_DICT
@@ -1323,7 +1723,9 @@ GO
 -- 설비 검사 데이터(설비 인터페이스) 수신 전용 프로시저
 -- ============================================================================
 
+-------------------------------------------------------------------------------
 -- 저항 검사 수신 (USP_SET_RESISTANCE_TEST)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_RESISTANCE_TEST;
 GO
 CREATE PROCEDURE dbo.USP_SET_RESISTANCE_TEST
@@ -1399,7 +1801,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 저항 검사 조회 (USP_GET_RESISTANCE_TEST)
+-------------------------------------------------------------------------------
 --IF OBJECT_ID('dbo.USP_GET_RESISTANCE_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_RESISTANCE_TEST;
 --GO
 --CREATE PROCEDURE dbo.USP_GET_RESISTANCE_TEST
@@ -1448,7 +1852,9 @@ GO
 --END;
 --GO
 
+-------------------------------------------------------------------------------
 -- 오일 주입 수신 (USP_SET_OIL_INJECTION)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_OIL_INJECTION', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_OIL_INJECTION;
 GO
 CREATE PROCEDURE dbo.USP_SET_OIL_INJECTION
@@ -1514,7 +1920,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 열 융착 수신 (USP_SET_THERMAL_STICKING)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_THERMAL_STICKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_THERMAL_STICKING;
 GO
 CREATE PROCEDURE dbo.USP_SET_THERMAL_STICKING
@@ -1578,7 +1986,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 코일 납땜 수신 (USP_SET_COIL_SOLDERING)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_COIL_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_COIL_SOLDERING;
 GO
 CREATE PROCEDURE dbo.USP_SET_COIL_SOLDERING
@@ -1640,7 +2050,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 납땜 AOI 수신 (USP_SET_SOLDER_AOI)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_SOLDER_AOI', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_SOLDER_AOI;
 GO
 CREATE PROCEDURE dbo.USP_SET_SOLDER_AOI
@@ -1702,7 +2114,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 몰드 납땜 수신 (USP_SET_MOLD_SOLDERING)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_MOLD_SOLDERING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_MOLD_SOLDERING;
 GO
 CREATE PROCEDURE dbo.USP_SET_MOLD_SOLDERING
@@ -1764,7 +2178,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 밸런싱 수신 (USP_SET_BALANCING)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_BALANCING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_BALANCING;
 GO
 CREATE PROCEDURE dbo.USP_SET_BALANCING
@@ -1826,7 +2242,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- EOL 검사 수신 (USP_SET_EOL_TEST)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_EOL_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_EOL_TEST;
 GO
 CREATE PROCEDURE dbo.USP_SET_EOL_TEST
@@ -1894,7 +2312,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- NVH 검사 수신 (USP_SET_NVH_TEST)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_NVH_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_NVH_TEST;
 GO
 CREATE PROCEDURE dbo.USP_SET_NVH_TEST
@@ -1954,7 +2374,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 핀 휘어짐 검사 수신 (USP_SET_PIN_BENT_TEST)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PIN_BENT_TEST', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PIN_BENT_TEST;
 GO
 CREATE PROCEDURE dbo.USP_SET_PIN_BENT_TEST
@@ -2014,7 +2436,9 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
 -- 포장 수신 (USP_SET_PACKING)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PACKING', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PACKING;
 GO
 CREATE PROCEDURE dbo.USP_SET_PACKING
@@ -2078,8 +2502,9 @@ BEGIN
 END;
 GO
 
-
+-------------------------------------------------------------------------------
 -- 공정 검사 사전 상태체크 (USP_CHECK_PROCESS)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_CHECK_PROCESS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_CHECK_PROCESS;
 GO
 CREATE PROCEDURE dbo.USP_CHECK_PROCESS
@@ -2148,8 +2573,9 @@ BEGIN
 END;
 GO
 
-
+-------------------------------------------------------------------------------
 -- 공정 검사 결과 저장 (USP_SET_PROCESS_RESULT)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_SET_PROCESS_RESULT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_PROCESS_RESULT;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_SET_PROCESS_RESULT
@@ -2165,8 +2591,8 @@ BEGIN
         DECLARE @P_User_ID          VARCHAR(20) = JSON_VALUE(@JsonInput, '$.User_ID');
         DECLARE @P_Product_ID       VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Product_ID');
         DECLARE @P_Inspection_ID    VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Inspection_ID');
-        --DECLARE @P_WO_NO            VARCHAR(20) = JSON_VALUE(@JsonInput, '$.WO_NO');
-        --DECLARE @P_Lot_NO           VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Lot_NO');
+        DECLARE @P_WO_NO            VARCHAR(20) = JSON_VALUE(@JsonInput, '$.WO_NO');
+        DECLARE @P_Lot_NO           VARCHAR(20) = JSON_VALUE(@JsonInput, '$.Lot_NO');
         DECLARE @P_Process_CD       VARCHAR(30) = JSON_VALUE(@JsonInput, '$.Process_CD');
         DECLARE @P_Process_State    VARCHAR(10) = ISNULL(JSON_VALUE(@JsonInput, '$.Process_State'), 'DONE');
         DECLARE @P_Result_CD        VARCHAR(10) = JSON_VALUE(@JsonInput, '$.Result_CD');
@@ -2182,16 +2608,27 @@ BEGIN
         DECLARE @WO_NO            VARCHAR(20) = NULL;
         DECLARE @Lot_NO           VARCHAR(20) = NULL;
 
-        SELECT @WO_NO = WP.WO_NO,
-               @LOT_NO = LT.LOT_NO
-          FROM dbo.TB_WORK_ORDER_PROCESS AS WP
-         INNER JOIN dbo.TB_LOT_MASTER AS LT ON LT.WO_NO = WP.WO_NO
-         WHERE WP.Process_ID = @P_Process_CD; -- CHECK!!!
+        --SELECT @WO_NO = WP.WO_NO,
+        --       @LOT_NO = LT.LOT_NO
+        --  FROM dbo.TB_WORK_ORDER_PROCESS AS WP
+        -- INNER JOIN dbo.TB_LOT_MASTER AS LT ON LT.WO_NO = WP.WO_NO
+        -- WHERE WP.Process_ID = @P_Process_CD; -- CHECK!!!
 
         -- WO_NO 새값으로 수정
-        IF NULLIF(JSON_VALUE(@JsonInput, '$.WO_NO'), '') IS NULL
+        --IF NULLIF(JSON_VALUE(@JsonInput, '$.WO_NO'), '') IS NULL
+        IF @WO_NO IS NULL OR @LOT_NO IS NULL
         BEGIN
+        -- [TODO] delete
+            SET @WO_NO = 'WO-DEFAULT-001';
             SET @JsonInput = JSON_MODIFY(@JsonInput, '$.WO_NO', 'WO-DEFAULT-001');
+            SET @LOT_NO = 'LOT-DEFAULT-001';
+            SET @JsonInput = JSON_MODIFY(@JsonInput, '$.Lot_NO', 'LOT-DEFAULT-001');
+        END
+
+        IF @P_User_ID IS NULL
+        BEGIN
+            SET @P_User_ID = 'SYSTEM';
+            SET @JsonInput = JSON_MODIFY(@JsonInput, '$.User_ID', 'SYSTEM');
         END
 
         -- 1) TB_PRODUCT_MASTER Upsert (MERGE)
@@ -2266,9 +2703,9 @@ BEGIN
 END;
 
 
--- ============================================================================
+-------------------------------------------------------------------------------
 -- 제품 식별자 기반 전 공정 이력 추적 프로시저 (USP_GET_PRODUCT_TRACE)
--- ============================================================================
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PRODUCT_TRACE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PRODUCT_TRACE;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_GET_PRODUCT_TRACE
@@ -2325,9 +2762,9 @@ BEGIN
 END;
 GO
 
--- ============================================================================
+-------------------------------------------------------------------------------
 -- 단일 Product_ID에 대한 11개 공정 상세 측정 이력 통합 조회 (USP_GET_PRODUCT_HISTORY_DETAIL)
--- ============================================================================
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_PRODUCT_HISTORY_DETAIL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_PRODUCT_HISTORY_DETAIL;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_GET_PRODUCT_HISTORY_DETAIL
@@ -2354,19 +2791,23 @@ BEGIN
 
         UNION ALL
         -- 3. 열 융착 (300)
-        SELECT '300', N'열 융착', 3,
-               Inspection_ID, Product_ID,
-               CONCAT(N'PCB: ', PCB_Barcode, N' | 접합시간: ', Welding_Time, N'초 | 접합온도: ', Welding_TEMP, N'℃'),
-               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
-        FROM dbo.TB_THERMAL_STICKING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
+        SELECT  '300', N'열 융착', 3,
+                TS.Inspection_ID, TS.Product_ID,
+                CONCAT(N'PCB: ', PM.PCB_Barcode, N' | 접합시간: ', TS.Welding_Time, N'초 | 접합온도: ', TS.Welding_TEMP, N'℃'),
+                TS.Result_CD, TS.Error_CD, TS.Start_DT, TS.End_DT, TS.Created_By, TS.Created_DT
+          FROM  dbo.TB_THERMAL_STICKING AS TS
+          LEFT JOIN dbo.TB_PRODUCT_MASTER AS PM ON TS.Product_ID = PM.Product_ID
+         WHERE  TS.Product_ID = @P_Product_ID AND TS.Use_YN = 'Y'
 
         UNION ALL
         -- 4. 몰드 납땜 (330)
-        SELECT '330', N'몰드 납땜', 4,
-               Inspection_ID, Product_ID,
-               CONCAT(N'PCB: ', PCB_Barcode, N' | 납땜판정: ', Soldering),
-               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
-        FROM dbo.TB_MOLD_SOLDERING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
+        SELECT  '330', N'몰드 납땜', 4,
+                MS.Inspection_ID, MS.Product_ID,
+                CONCAT(N'PCB: ', PM.PCB_Barcode, N' | 납땜판정: ', MS.Soldering),
+                MS.Result_CD, MS.Error_CD, Start_DT, End_DT, MS.Created_By, MS.Created_DT
+          FROM  dbo.TB_MOLD_SOLDERING AS MS
+          LEFT JOIN dbo.TB_PRODUCT_MASTER AS PM ON MS.Product_ID = PM.Product_ID
+         WHERE  MS.Product_ID = @P_Product_ID AND MS.Use_YN = 'Y'
 
         UNION ALL
         -- 5. 코일 납땜 (400)
@@ -2378,19 +2819,23 @@ BEGIN
 
         UNION ALL
         -- 6. 밸런싱 (530)
-        SELECT '530', N'밸런싱', 6,
-               Inspection_ID, Product_ID,
-               CONCAT(N'Impeller SN: ', Impeller_SN, N' | 밸런싱값: ', Balance_Amount),
-               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
-        FROM dbo.TB_BALANCING WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
+        SELECT  '530', N'밸런싱', 6,
+                B.Inspection_ID, B.Product_ID,
+                CONCAT(N'Impeller SN: ', PM.Impeller_SN, N' | 밸런싱값: ', B.Balance_Amount),
+                B.Result_CD, B.Error_CD, B.Start_DT, B.End_DT, B.Created_By, B.Created_DT
+          FROM  dbo.TB_BALANCING AS B
+          LEFT JOIN dbo.TB_PRODUCT_MASTER AS PM ON B.Product_ID = PM.Product_ID
+         WHERE  B.Product_ID = @P_Product_ID AND B.Use_YN = 'Y'
 
         UNION ALL
         -- 7. 납땜 AOI (800)
-        SELECT '800', N'납땜 AOI', 7,
-               Inspection_ID, Product_ID,
-               CONCAT(N'Housing SN: ', Housing_SN, N' | AOI판정: ', Soldering),
-               Result_CD, Error_CD, Start_DT, End_DT, Created_By, Created_DT
-        FROM dbo.TB_SOLDER_AOI WHERE Product_ID = @P_Product_ID AND Use_YN = 'Y'
+        SELECT  '800', N'납땜 AOI', 7,
+                SA.Inspection_ID, SA.Product_ID,
+                CONCAT(N'Housing SN: ', PM.Housing_SN, N' | AOI판정: ', SA.Soldering),
+                SA.Result_CD, SA.Error_CD, SA.Start_DT, SA.End_DT, SA.Created_By, SA.Created_DT
+          FROM  dbo.TB_SOLDER_AOI AS SA
+        LEFT JOIN dbo.TB_PRODUCT_MASTER AS PM ON SA.Product_ID = PM.Product_ID
+         WHERE  SA.Product_ID = @P_Product_ID AND SA.Use_YN = 'Y'
 
         UNION ALL
         -- 8. EOL 검사 (1100)
@@ -2443,107 +2888,189 @@ END;
 GO
 
 -- ============================================================================
--- 실시간 생산 현황 대시보드 집계 프로시저 (USP_GET_DASHBOARD_SUMMARY)
+-- 대시보드
 -- ============================================================================
+
+-------------------------------------------------------------------------------
+-- 실시간 생산 현황 대시보드 집계 프로시저 (USP_GET_DASHBOARD_SUMMARY)
+-------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_DASHBOARD_SUMMARY', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_DASHBOARD_SUMMARY;
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_GET_DASHBOARD_SUMMARY
-    @P_Base_Date DATE = NULL    -- 기준일자 (미입력 시 오늘 날짜)
+    @P_Base_Date    DATE = NULL,        -- 기준일자 (미입력 시 오늘 날짜)
+    @P_WO_NO        VARCHAR(20) = NULL  -- 선택된 작업지시번호 (NULL이면 전체 집계)
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; -- 대시보드 조회 시 잠금(Lock) 대기 방지
 
     IF @P_Base_Date IS NULL
         SET @P_Base_Date = CAST(SYSUTCDATETIME() AS DATE);
 
-    -- =========================================================================
-    -- Result Set 1: 상단 4대 핵심 KPI 요약 (kpi)
-    -- =========================================================================
-    SELECT 
-        ISNULL(SUM(WO.Plan_QTY), 0)                                     AS Total_Plan_QTY,      -- 총 생산 계획 수량
-        ISNULL(SUM(PM.Good_QTY), 0)                                     AS Total_Good_QTY,      -- 양품 생산 수량 (OK)
-        ISNULL(SUM(PM.Defect_QTY), 0)                                   AS Total_Defect_QTY,    -- 불량 발생 수량 (NG)
-        ISNULL(SUM(PM.WIP_QTY), 0)                                      AS Total_WIP_QTY,       -- 공정 재공품 (WIP)
-        COUNT(DISTINCT CASE WHEN WO.Status_CD IN ('CFM', 'PRD') THEN WO.WO_NO END) AS Active_WO_Cnt -- 가동 지시 건수
-    FROM dbo.TB_WORK_ORDER WO
-    LEFT JOIN (
-        SELECT 
-            WO_NO,
-            SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END)           AS Good_QTY,
-            SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END)           AS Defect_QTY,
-            SUM(CASE WHEN ISNULL(Result_CD, '') = '' THEN 1 ELSE 0 END) AS WIP_QTY
-        FROM dbo.TB_PRODUCT_MASTER
-        WHERE Use_YN = 'Y'
-        GROUP BY WO_NO
-    ) PM ON WO.WO_NO = PM.WO_NO
-    WHERE WO.Use_YN = 'Y'
-      AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
-      AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE) AND CAST(WO.End_Plan_DT AS DATE);
+    DECLARE @TargetWO VARCHAR(20) = NULLIF(LTRIM(RTRIM(@P_WO_NO)), '');
 
-    -- =========================================================================
-    -- Result Set 2: 공정별 재공 및 양품/불량 현황 (process_stats)
-    -- =========================================================================
-    SELECT 
-        P.Process_CD                                                    AS Process_CD,          -- 공정코드
-        P.Process_NM                                                    AS Process_NM,          -- 공정명
-        ISNULL(SUM(CASE WHEN PM.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,              -- 양품(OK) 건수
-        ISNULL(SUM(CASE WHEN PM.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt               -- 불량(NG) 건수
-    FROM dbo.TB_PROCESS P
-    LEFT JOIN dbo.TB_PRODUCT_MASTER PM 
-        ON (PM.Process_ID = P.Process_CD OR PM.Process_ID = P.Process_ID)
-       AND PM.Use_YN = 'Y'
-       AND CAST(ISNULL(PM.Modified_DT, PM.Created_DT) AS DATE) = @P_Base_Date
-    WHERE P.Use_YN = 'Y'
-    GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
-    ORDER BY P.Sequence_NO ASC;
+    -- Case A: 특정 작업지시(@P_WO_NO)가 선택된 경우
+    IF @TargetWO IS NOT NULL
+    BEGIN
+        -- Result Set 1: KPI
+        SELECT  ISNULL(WO.Plan_QTY, 0)                                          AS Total_Plan_QTY,
+                ISNULL(SUM(CASE WHEN PM.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS Total_Good_QTY,
+                ISNULL(SUM(CASE WHEN PM.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS Total_Defect_QTY,
+                ISNULL(SUM(CASE WHEN ISNULL(PM.Result_CD, '') = '' THEN 1 ELSE 0 END), 0) AS Total_WIP_QTY,
+                CASE WHEN WO.Status_CD IN ('CFM', 'PRD') THEN 1 ELSE 0 END      AS Active_WO_Cnt
+          FROM  dbo.TB_WORK_ORDER WO
+          LEFT JOIN dbo.TB_PRODUCT_MASTER PM ON WO.WO_NO = PM.WO_NO AND PM.Use_YN = 'Y'
+         WHERE WO.WO_NO = @TargetWO AND WO.Use_YN = 'Y'
+         GROUP BY WO.Plan_QTY, WO.Status_CD;
 
-    -- =========================================================================
-    -- Result Set 3: 불량 유형별 점유율 Top 5 (defect_stats)
-    -- =========================================================================
-    SELECT TOP 5
-        PM.Error_CD                                                     AS Error_CD,            -- 불량코드
-        ISNULL(DC.Defect_NM, PM.Error_CD)                               AS Defect_NM,           -- 불량명
-        COUNT(PM.Product_ID)                                            AS Defect_Cnt           -- 불량 건수
-    FROM dbo.TB_PRODUCT_MASTER PM
-    LEFT JOIN dbo.TB_DEFECT_CODE DC 
-        ON PM.Error_CD = DC.Defect_CD
-    WHERE PM.Use_YN = 'Y'
-      AND PM.Result_CD = 'NG'
-      AND ISNULL(PM.Error_CD, '') <> ''
-      AND CAST(ISNULL(PM.Modified_DT, PM.Created_DT) AS DATE) = @P_Base_Date
-    GROUP BY PM.Error_CD, DC.Defect_NM
-    ORDER BY Defect_Cnt DESC;
+        -- Result Set 2: 공정별 양품/불량 현황 (임시테이블 없이 직접 집계)
+        WITH TARGET_PRODUCTS AS (
+            SELECT Product_ID FROM dbo.TB_PRODUCT_MASTER WHERE WO_NO = @TargetWO AND Use_YN = 'Y'
+        ),
+        PROC_COUNTS AS (
+            SELECT Process_ID, Result_CD FROM dbo.TB_RESISTANCE_TEST  H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_OIL_INJECTION    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_THERMAL_STICKING H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_MOLD_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_COIL_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_BALANCING        H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_SOLDER_AOI       H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_EOL_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_NVH_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PIN_BENT_TEST    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PACKING          H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+        )
+        SELECT  P.Process_CD,
+                P.Process_NM,
+                ISNULL(SUM(CASE WHEN C.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,
+                ISNULL(SUM(CASE WHEN C.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt
+          FROM  dbo.TB_PROCESS P
+          LEFT JOIN PROC_COUNTS C ON (C.Process_ID = P.Process_CD OR C.Process_ID = P.Process_ID)
+         WHERE  P.Use_YN = 'Y'
+         GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
+         ORDER BY P.Sequence_NO ASC;
 
-    -- =========================================================================
-    -- Result Set 4: 작업지시별 실시간 진척 현황 (work_orders)
-    -- =========================================================================
-    SELECT 
-        WO.WO_NO                                                        AS WO_NO,               -- 작업지시번호
-        WO.Model_CD                                                     AS Model_CD,            -- 모델코드
-        ISNULL(M.Model_NM, WO.Model_CD)                                 AS Model_NM,            -- 모델명
-        WO.Plan_QTY                                                     AS Plan_QTY,            -- 계획수량
-        ISNULL(PM.Good_QTY, 0)                                          AS Good_QTY,            -- 양품수량
-        ISNULL(PM.Defect_QTY, 0)                                        AS Defect_QTY,          -- 불량수량
-        WO.Status_CD                                                    AS Status_CD,           -- 상태코드 (CFM, PRD, CC)
-        ISNULL(C_STA.Name, WO.Status_CD)                                AS Status_NM,           -- 상태명
-        CONVERT(VARCHAR(10), WO.End_Plan_DT, 120)                       AS End_Plan_DT          -- 완료예정일
-    FROM dbo.TB_WORK_ORDER WO
-    LEFT JOIN dbo.TB_MODEL M 
-        ON WO.Model_CD = M.Model_CD
-    LEFT JOIN dbo.TB_COMM_CODE C_STA 
-        ON C_STA.Group_CD = 'STA001' AND C_STA.Code = WO.Status_CD
-    LEFT JOIN (
-        SELECT 
-            WO_NO,
-            SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END) AS Good_QTY,
-            SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY
-        FROM dbo.TB_PRODUCT_MASTER
-        WHERE Use_YN = 'Y'
-        GROUP BY WO_NO
-    ) PM ON WO.WO_NO = PM.WO_NO
-    WHERE WO.Use_YN = 'Y'
-      AND WO.Status_CD IN ('PRD', 'CFM', 'CC')
-    ORDER BY 
+        -- Result Set 3: 불량 유형별 점유율 Top 5 (불량 건만 필터링하여 초고속 집계)
+        WITH TARGET_PRODUCTS AS (
+            SELECT Product_ID FROM dbo.TB_PRODUCT_MASTER WHERE WO_NO = @TargetWO AND Use_YN = 'Y'
+        ),
+        NG_LIST AS (
+            SELECT Error_CD FROM dbo.TB_RESISTANCE_TEST  H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_OIL_INJECTION    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_THERMAL_STICKING H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_MOLD_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_COIL_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_BALANCING        H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_SOLDER_AOI       H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_EOL_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_NVH_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_PIN_BENT_TEST    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+            UNION ALL SELECT Error_CD FROM dbo.TB_PACKING          H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
+        )
+        SELECT TOP 5
+                N.Error_CD,
+                ISNULL(DC.Defect_NM, N.Error_CD) AS Defect_NM,
+                COUNT(*)                         AS Defect_Cnt
+          FROM NG_LIST N
+          LEFT JOIN dbo.TB_DEFECT_CODE DC ON N.Error_CD = DC.Defect_CD
+         GROUP BY N.Error_CD, DC.Defect_NM
+         ORDER BY Defect_Cnt DESC;
+    END
+    -- Case B: 전체 현황 조회 (@P_WO_NO IS NULL)
+    ELSE
+    BEGIN
+        -- Result Set 1: KPI
+        SELECT  ISNULL(SUM(WO.Plan_QTY), 0)                                     AS Total_Plan_QTY,
+                ISNULL(SUM(PM.Good_QTY), 0)                                     AS Total_Good_QTY,
+                ISNULL(SUM(PM.Defect_QTY), 0)                                   AS Total_Defect_QTY,
+                ISNULL(SUM(PM.WIP_QTY), 0)                                      AS Total_WIP_QTY,
+                COUNT(DISTINCT CASE WHEN WO.Status_CD IN ('CFM', 'PRD') THEN WO.WO_NO END) AS Active_WO_Cnt
+          FROM  dbo.TB_WORK_ORDER WO
+          LEFT JOIN (
+            SELECT  WO_NO,
+                    SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END)           AS Good_QTY,
+                    SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END)           AS Defect_QTY,
+                    SUM(CASE WHEN ISNULL(Result_CD, '') = '' THEN 1 ELSE 0 END) AS WIP_QTY
+              FROM  dbo.TB_PRODUCT_MASTER
+             WHERE  Use_YN = 'Y'
+             GROUP  BY WO_NO
+          ) PM ON WO.WO_NO = PM.WO_NO
+        WHERE WO.Use_YN = 'Y'
+          AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
+          AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE) AND CAST(WO.End_Plan_DT AS DATE);
+
+        -- Result Set 2: 공정별 양품/불량 현황
+        WITH PROC_COUNTS AS (
+            SELECT Process_ID, Result_CD FROM dbo.TB_RESISTANCE_TEST  WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_OIL_INJECTION    WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_THERMAL_STICKING WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_MOLD_SOLDERING   WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_COIL_SOLDERING   WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_BALANCING        WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_SOLDER_AOI       WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_EOL_TEST         WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_NVH_TEST         WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PIN_BENT_TEST    WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PACKING          WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        )
+        SELECT  P.Process_CD,
+                P.Process_NM,
+                ISNULL(SUM(CASE WHEN C.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,
+                ISNULL(SUM(CASE WHEN C.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt
+          FROM  dbo.TB_PROCESS P
+         LEFT JOIN PROC_COUNTS C ON (C.Process_ID = P.Process_CD OR C.Process_ID = P.Process_ID)
+         WHERE P.Use_YN = 'Y'
+         GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
+         ORDER BY P.Sequence_NO ASC;
+
+        -- Result Set 3: 불량 유형별 점유율 Top 5
+        WITH NG_LIST AS (
+        SELECT Error_CD FROM dbo.TB_RESISTANCE_TEST  WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_OIL_INJECTION    WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_THERMAL_STICKING WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_MOLD_SOLDERING   WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_COIL_SOLDERING   WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_BALANCING        WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_SOLDER_AOI       WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_EOL_TEST         WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_NVH_TEST         WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_PIN_BENT_TEST    WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        UNION ALL SELECT Error_CD FROM dbo.TB_PACKING          WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        )
+        SELECT  TOP 5
+                N.Error_CD,
+                ISNULL(DC.Defect_NM, N.Error_CD) AS Defect_NM,
+                COUNT(*)                         AS Defect_Cnt
+          FROM  NG_LIST N
+          LEFT JOIN dbo.TB_DEFECT_CODE DC ON N.Error_CD = DC.Defect_CD
+         GROUP BY N.Error_CD, DC.Defect_NM
+         ORDER BY Defect_Cnt DESC;
+    END
+
+    -- Result Set 4: 작업지시별 실시간 진척 현황 (공통)
+    SELECT  WO.WO_NO                                                        AS WO_NO,
+            WO.Model_CD                                                     AS Model_CD,
+            ISNULL(M.Model_NM, WO.Model_CD)                                 AS Model_NM,
+            WO.Plan_QTY                                                     AS Plan_QTY,
+            ISNULL(PM.Good_QTY, 0)                                          AS Good_QTY,
+            ISNULL(PM.Defect_QTY, 0)                                        AS Defect_QTY,
+            WO.Status_CD                                                    AS Status_CD,
+            ISNULL(C_STA.Name, WO.Status_CD)                                AS Status_NM,
+            CONVERT(VARCHAR(10), WO.End_Plan_DT, 120)                       AS End_Plan_DT
+      FROM  dbo.TB_WORK_ORDER WO
+      LEFT JOIN dbo.TB_MODEL M ON WO.Model_CD = M.Model_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_STA ON C_STA.Group_CD = 'STA001' AND C_STA.Code = WO.Status_CD
+      LEFT JOIN (
+        SELECT  WO_NO,
+                SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END) AS Good_QTY,
+                SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY
+          FROM  dbo.TB_PRODUCT_MASTER
+         WHERE  Use_YN = 'Y'
+         GROUP BY WO_NO
+        ) PM ON WO.WO_NO = PM.WO_NO
+     WHERE  WO.Use_YN = 'Y'
+       AND  WO.Status_CD IN ('PRD', 'CFM', 'CC')
+     ORDER BY
         CASE WO.Status_CD WHEN 'PRD' THEN 1 WHEN 'CFM' THEN 2 ELSE 3 END ASC,
         WO.End_Plan_DT ASC,
         WO.WO_NO ASC;
