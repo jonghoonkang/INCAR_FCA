@@ -390,7 +390,7 @@ CREATE TABLE dbo.TB_DEFECT_CODE (
     Defect_CD           VARCHAR(10)     NOT NULL,   -- 불량코드
     Defect_NM           VARCHAR(20)     NOT NULL,   -- 불량명
     Defect_Type_CD      VARCHAR(20)     NOT NULL,   -- 불량 종류 (DFT001)
-    Process_ID          VARCHAR(10)     NOT NULL,   -- 주 발생 공정 ID
+    Process_CD          VARCHAR(10)     NOT NULL,   -- 주 발생 공정 CD
     Severity_CD         VARCHAR(10)     NOT NULL,   -- 심각도 코드 (SEV001)
     Use_YN              CHAR(1)         NOT NULL CONSTRAINT DF_TB_DEFECT_CODE_Use_YN DEFAULT 'Y',   -- 사용 여부 (Y, N)
     Created_By          VARCHAR(10)     NOT NULL CONSTRAINT DF_TB_DEFECT_CODE_Created_By DEFAULT 'SYSTEM',   -- 생성인

@@ -242,6 +242,153 @@ END;
 GO
 
 -------------------------------------------------------------------------------
+-- 모델 마스터 조회 (USP_GET_MODEL)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_MODEL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_MODEL;
+GO
+CREATE PROCEDURE dbo.USP_GET_MODEL
+    @P_Keyword  VARCHAR(50) = '',
+    @P_Use_YN   CHAR(1)     = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        SELECT  Model_CD, Model_NM, Model_Type, Color_CD, Model_Revision, 
+                CONVERT(VARCHAR(19), Effective_From_DT, 120) AS Effective_From_DT,
+                CONVERT(VARCHAR(19), Effective_To_DT, 120)   AS Effective_To_DT,
+                Use_YN, Description
+          FROM  dbo.TB_MODEL M
+         WHERE  (@P_Keyword = '' OR Model_CD LIKE '%' + @P_Keyword + '%' OR Model_NM LIKE '%' + @P_Keyword + '%')
+           AND  (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
+        ORDER BY Model_CD;
+    END TRY
+    BEGIN CATCH
+        EXEC USP_GetError;
+        THROW;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 불량코드 등록/수정 (USP_SET_DEFECT_CODE)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_DEFECT_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_DEFECT_CODE;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_SET_DEFECT_CODE
+    @P_Defect_CD      VARCHAR(10),
+    @P_Defect_NM      VARCHAR(20),
+    @P_Defect_Type_CD VARCHAR(20),
+    @P_Process_CD     VARCHAR(10),
+    @P_Severity_CD    VARCHAR(10),
+    @P_Use_YN         CHAR(1)     = 'Y',
+    @P_Description    VARCHAR(50) = NULL,
+    @P_Worker_ID      VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @TargetCD  VARCHAR(10) = UPPER(LTRIM(RTRIM(@P_Defect_CD)));
+    DECLARE @CleanNM   VARCHAR(20) = LTRIM(RTRIM(@P_Defect_NM));
+    DECLARE @TypeCD    VARCHAR(20) = LTRIM(RTRIM(@P_Defect_Type_CD));
+    DECLARE @ProcCD    VARCHAR(10) = LTRIM(RTRIM(@P_Process_CD));
+    DECLARE @SevCD     VARCHAR(10) = LTRIM(RTRIM(@P_Severity_CD));
+    DECLARE @ActorID   VARCHAR(10) = ISNULL(NULLIF(LTRIM(RTRIM(@P_Worker_ID)), ''), 'SYSTEM');
+    DECLARE @IsUpdate  BIT         = 0;
+
+    BEGIN TRY
+        IF EXISTS (SELECT 1 FROM dbo.TB_DEFECT_CODE WITH (HOLDLOCK) WHERE Defect_CD = @TargetCD)
+            SET @IsUpdate = 1;
+
+        MERGE INTO dbo.TB_DEFECT_CODE WITH (HOLDLOCK) AS T
+        USING (SELECT @TargetCD AS Defect_CD) AS S
+        ON (T.Defect_CD = S.Defect_CD)
+        WHEN MATCHED THEN
+            UPDATE SET
+                T.Defect_NM      = @CleanNM,
+                T.Defect_Type_CD = @TypeCD,
+                T.Process_CD     = @ProcCD,
+                T.Severity_CD    = @SevCD,
+                T.Use_YN         = ISNULL(@P_Use_YN, 'Y'),
+                T.Description    = NULLIF(LTRIM(RTRIM(@P_Description)), ''),
+                T.Modified_By    = @ActorID,
+                T.Modified_DT    = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN
+            INSERT (
+                Defect_CD, Defect_NM, Defect_Type_CD, Process_CD, Severity_CD,
+                Use_YN, Created_By, Created_DT, Description
+            )
+            VALUES (
+                @TargetCD,
+                @CleanNM,
+                @TypeCD,
+                @ProcCD,
+                @SevCD,
+                ISNULL(@P_Use_YN, 'Y'),
+                @ActorID,
+                SYSUTCDATETIME(),
+                NULLIF(LTRIM(RTRIM(@P_Description)), '')
+            );
+
+        IF @IsUpdate = 0
+            SELECT 'OK' AS RESULT, N'불량코드가 정상적으로 등록되었습니다.' AS Message;
+        ELSE
+            SELECT 'OK' AS RESULT, N'불량코드 정보가 수정되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        SELECT 'NG' AS RESULT, ERROR_MESSAGE() AS Message;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 불량코드 조회 (USP_GET_DEFECT_CODE)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_DEFECT_CODE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_DEFECT_CODE;
+GO
+CREATE OR ALTER PROCEDURE dbo.USP_GET_DEFECT_CODE
+    @P_Keyword        VARCHAR(30) = '',
+    @P_Defect_Type_CD VARCHAR(20) = '',
+    @P_Process_CD     VARCHAR(10) = '',
+    @P_Use_YN         VARCHAR(1)  = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Key VARCHAR(30) = LTRIM(RTRIM(ISNULL(@P_Keyword, '')));
+
+    SELECT  D.Defect_CD,
+            D.Defect_NM,
+            D.Defect_Type_CD,
+            ISNULL(T.Name, D.Defect_Type_CD)          AS Defect_Type_NM,
+            D.Process_CD,
+            ISNULL(P.Process_NM, D.Process_CD)        AS Process_NM,
+            D.Severity_CD,
+            ISNULL(S.Name, D.Severity_CD)             AS Severity_NM,
+            D.Use_YN,
+            D.Description,
+            D.Created_By,
+            CONVERT(VARCHAR(19), DATEADD(HOUR, 9, D.Created_DT), 120)  AS Created_DT,
+            D.Modified_By,
+            CONVERT(VARCHAR(19), DATEADD(HOUR, 9, D.Modified_DT), 120) AS Modified_DT
+      FROM  dbo.TB_DEFECT_CODE D
+      LEFT JOIN dbo.TB_COMM_CODE T
+        ON T.Group_CD = 'DFT001' AND T.Code = D.Defect_Type_CD
+      LEFT JOIN dbo.TB_COMM_CODE S
+        ON S.Group_CD = 'SEV001' AND S.Code = D.Severity_CD
+      LEFT JOIN (
+          SELECT Process_CD, MAX(Process_NM) AS Process_NM
+          FROM dbo.TB_PROCESS
+          GROUP BY Process_CD
+      ) P ON P.Process_CD = D.Process_CD
+     WHERE (@Key = '' OR D.Defect_CD LIKE '%' + @Key + '%' OR D.Defect_NM LIKE '%' + @Key + '%')
+       AND (ISNULL(@P_Defect_Type_CD, '') = '' OR D.Defect_Type_CD = @P_Defect_Type_CD)
+       AND (ISNULL(@P_Process_CD, '') = '' OR D.Process_CD = @P_Process_CD)
+       AND (ISNULL(@P_Use_YN, '') = '' OR D.Use_YN = @P_Use_YN)
+     ORDER BY D.Process_CD ASC, D.Defect_CD ASC;
+END;
+GO
+
+-------------------------------------------------------------------------------
 -- 작업자의 공정별 자격 목록 조회 (USP_GET_WORK_SKILLS)
 -------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_WORK_SKILLS', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_WORK_SKILLS;
@@ -575,34 +722,6 @@ BEGIN
     --  FROM  dbo.TB_COMM_CODE
     -- WHERE  Group_CD = 'PMT001' AND Use_YN = 'Y'
     -- ORDER BY Code ASC;
-END;
-GO
-
--------------------------------------------------------------------------------
--- 모델 마스터 기준정보 조회 (USP_GET_MODEL)
--------------------------------------------------------------------------------
-IF OBJECT_ID('dbo.USP_GET_MODEL', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_MODEL;
-GO
-CREATE PROCEDURE dbo.USP_GET_MODEL
-    @P_Keyword  VARCHAR(50) = '',
-    @P_Use_YN   CHAR(1)     = ''
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRY
-        SELECT  Model_CD, Model_NM, Model_Type, Color_CD, Model_Revision, 
-                CONVERT(VARCHAR(19), Effective_From_DT, 120) AS Effective_From_DT,
-                CONVERT(VARCHAR(19), Effective_To_DT, 120)   AS Effective_To_DT,
-                Use_YN, Description
-          FROM  dbo.TB_MODEL M
-         WHERE  (@P_Keyword = '' OR Model_CD LIKE '%' + @P_Keyword + '%' OR Model_NM LIKE '%' + @P_Keyword + '%')
-           AND  (@P_Use_YN  = '' OR Use_YN = @P_Use_YN)
-        ORDER BY Model_CD;
-    END TRY
-    BEGIN CATCH
-        EXEC USP_GetError;
-        THROW;
-    END CATCH
 END;
 GO
 

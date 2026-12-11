@@ -60,24 +60,24 @@ BEGIN TRY
     -- =========================================================================
     -- 3. 11개 표준 공정 마스터 (TB_PROCESS)
     -- =========================================================================
-    MERGE dbo.TB_PROCESS AS T
-    USING (VALUES 
-        ('P100',  '100',  'TEST', N'저항 검사',       'TB_RESISTANCE_TEST',  1,  'Y', 12),
-        ('P200',  '200',  'ASSY', N'오일 주입',       'TB_OIL_INJECTION',    2,  'Y', 15),
-        ('P300',  '300',  'ASSY', N'열 융착',         'TB_THERMAL_STICKING', 3,  'Y', 18),
-        ('P330',  '330',  'ASSY', N'몰드 납땜',       'TB_MOLD_SOLDERING',   4,  'Y', 20),
-        ('P400',  '400',  'ASSY', N'코일 납땜',       'TB_COIL_SOLDERING',   5,  'Y', 20),
-        ('P530',  '530',  'TEST', N'밸런싱',          'TB_BALANCING',        6,  'Y', 25),
-        ('P800',  '800',  'TEST', N'납땜 AOI',        'TB_SOLDER_AOI',       7,  'Y', 14),
-        ('P1100', '1100', 'TEST', N'EOL 검사',        'TB_EOL_TEST',         8,  'Y', 30),
-        ('P1200', '1200', 'TEST', N'NVH 검사',        'TB_NVH_TEST',         9,  'Y', 22),
-        ('P1300', '1300', 'TEST', N'핀 휘어짐 검사',  'TB_PIN_BENT_TEST',    10, 'Y', 10),
-        ('P1500', '1500', 'PACK', N'포장',            'TB_PACKING',          11, 'Y', 15)
-    ) AS S (Process_ID, Process_CD, Process_Type_CD, Process_NM, Use_Table_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time)
-    ON T.Process_ID = S.Process_ID
-    WHEN NOT MATCHED THEN
-        INSERT (Process_ID, Process_CD, Process_Type_CD, Process_NM, Use_Table_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time, Use_YN, Created_By, Created_DT)
-        VALUES (S.Process_ID, S.Process_CD, S.Process_Type_CD, S.Process_NM, S.Use_Table_NM, S.Sequence_NO, S.Inspection_YN, S.STD_Cycle_Time, 'Y', 'SYSTEM', @Today);
+    --MERGE dbo.TB_PROCESS AS T
+    --USING (VALUES 
+    --    ('P100',  '100',  'TEST', N'저항 검사',       'TB_RESISTANCE_TEST',  1,  'Y', 12),
+    --    ('P200',  '200',  'ASSY', N'오일 주입',       'TB_OIL_INJECTION',    2,  'Y', 15),
+    --    ('P300',  '300',  'ASSY', N'열 융착',         'TB_THERMAL_STICKING', 3,  'Y', 18),
+    --    ('P330',  '330',  'ASSY', N'몰드 납땜',       'TB_MOLD_SOLDERING',   4,  'Y', 20),
+    --    ('P400',  '400',  'ASSY', N'코일 납땜',       'TB_COIL_SOLDERING',   5,  'Y', 20),
+    --    ('P530',  '530',  'TEST', N'밸런싱',          'TB_BALANCING',        6,  'Y', 25),
+    --    ('P800',  '800',  'TEST', N'납땜 AOI',        'TB_SOLDER_AOI',       7,  'Y', 14),
+    --    ('P1100', '1100', 'TEST', N'EOL 검사',        'TB_EOL_TEST',         8,  'Y', 30),
+    --    ('P1200', '1200', 'TEST', N'NVH 검사',        'TB_NVH_TEST',         9,  'Y', 22),
+    --    ('P1300', '1300', 'TEST', N'핀 휘어짐 검사',  'TB_PIN_BENT_TEST',    10, 'Y', 10),
+    --    ('P1500', '1500', 'PACK', N'포장',            'TB_PACKING',          11, 'Y', 15)
+    --) AS S (Process_ID, Process_CD, Process_Type_CD, Process_NM, Use_Table_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time)
+    --ON T.Process_ID = S.Process_ID
+    --WHEN NOT MATCHED THEN
+    --    INSERT (Process_ID, Process_CD, Process_Type_CD, Process_NM, Use_Table_NM, Sequence_NO, Inspection_YN, STD_Cycle_Time, Use_YN, Created_By, Created_DT)
+    --    VALUES (S.Process_ID, S.Process_CD, S.Process_Type_CD, S.Process_NM, S.Use_Table_NM, S.Sequence_NO, S.Inspection_YN, S.STD_Cycle_Time, 'Y', 'SYSTEM', @Today);
 
     -- =========================================================================
     -- 4. 불량 코드 5종 (TB_DEFECT_CODE)
@@ -228,8 +228,8 @@ BEGIN TRY
         IF @MaxStep >= 3
         BEGIN
             SET @InspID = 'I300-' + @SeqStr + '-1';
-            INSERT INTO dbo.TB_THERMAL_STICKING (Inspection_ID, Product_ID, Process_ID, PCB_Barcode, Welding_Time, Welding_TEMP, NCount, Start_DT, End_DT, Result_CD, Use_YN, Created_By, Created_DT)
-            VALUES (@InspID, @ProdID, '300', @PcbBC, '4.5', '245.0', '1',
+            INSERT INTO dbo.TB_THERMAL_STICKING (Inspection_ID, Product_ID, Process_ID, Welding_Time, Welding_TEMP, NCount, Start_DT, End_DT, Result_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@InspID, @ProdID, '300', '4.5', '245.0', '1',
                     CONVERT(VARCHAR(8), DATEADD(MINUTE, 4, @BaseTime), 108), CONVERT(VARCHAR(8), DATEADD(MINUTE, 4, DATEADD(SECOND, 18, @BaseTime)), 108),
                     'OK', 'Y', 'PLC_03', DATEADD(MINUTE, 4, @BaseTime));
         END
@@ -238,8 +238,8 @@ BEGIN TRY
         IF @MaxStep >= 4
         BEGIN
             SET @InspID = 'I330-' + @SeqStr + '-1';
-            INSERT INTO dbo.TB_MOLD_SOLDERING (Inspection_ID, Product_ID, Process_ID, PCB_Barcode, Soldering, NCount, Start_DT, End_DT, Result_CD, Use_YN, Created_By, Created_DT)
-            VALUES (@InspID, @ProdID, '330', @PcbBC, 'OK', '1',
+            INSERT INTO dbo.TB_MOLD_SOLDERING (Inspection_ID, Product_ID, Process_ID, Soldering, NCount, Start_DT, End_DT, Result_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@InspID, @ProdID, '330', 'OK', '1',
                     CONVERT(VARCHAR(8), DATEADD(MINUTE, 6, @BaseTime), 108), CONVERT(VARCHAR(8), DATEADD(MINUTE, 6, DATEADD(SECOND, 20, @BaseTime)), 108),
                     'OK', 'Y', 'PLC_04', DATEADD(MINUTE, 6, @BaseTime));
         END
@@ -258,8 +258,8 @@ BEGIN TRY
         IF @MaxStep >= 6
         BEGIN
             SET @InspID = 'I530-' + @SeqStr + '-1';
-            INSERT INTO dbo.TB_BALANCING (Inspection_ID, Product_ID, Process_ID, Impeller_SN, Balance_Amount, NCount, Start_DT, End_DT, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
-            VALUES (@InspID, @ProdID, '530', @ImpellerSN,
+            INSERT INTO dbo.TB_BALANCING (Inspection_ID, Product_ID, Process_ID, Balance_Amount, NCount, Start_DT, End_DT, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@InspID, @ProdID, '530', 
                     CASE WHEN @MaxStep = 6 AND @FinalRes = 'NG' THEN '14.8' ELSE '2.1' END,
                     '1', CONVERT(VARCHAR(8), DATEADD(MINUTE, 10, @BaseTime), 108), CONVERT(VARCHAR(8), DATEADD(MINUTE, 10, DATEADD(SECOND, 25, @BaseTime)), 108),
                     CASE WHEN @MaxStep = 6 AND @FinalRes = 'NG' THEN 'NG' ELSE 'OK' END,
@@ -271,8 +271,8 @@ BEGIN TRY
         IF @MaxStep >= 7
         BEGIN
             SET @InspID = 'I800-' + @SeqStr + '-1';
-            INSERT INTO dbo.TB_SOLDER_AOI (Inspection_ID, Product_ID, Process_ID, Housing_SN, Soldering, NCount, Start_DT, End_DT, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
-            VALUES (@InspID, @ProdID, '800', @HousingSN,
+            INSERT INTO dbo.TB_SOLDER_AOI (Inspection_ID, Product_ID, Process_ID, Soldering, NCount, Start_DT, End_DT, Result_CD, Error_CD, Use_YN, Created_By, Created_DT)
+            VALUES (@InspID, @ProdID, '800',
                     CASE WHEN @MaxStep = 7 AND @FinalRes = 'NG' THEN 'NG' ELSE 'OK' END,
                     '1', CONVERT(VARCHAR(8), DATEADD(MINUTE, 12, @BaseTime), 108), CONVERT(VARCHAR(8), DATEADD(MINUTE, 12, DATEADD(SECOND, 14, @BaseTime)), 108),
                     CASE WHEN @MaxStep = 7 AND @FinalRes = 'NG' THEN 'NG' ELSE 'OK' END,
