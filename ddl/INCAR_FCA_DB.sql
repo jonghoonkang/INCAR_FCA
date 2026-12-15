@@ -197,6 +197,7 @@ CREATE TABLE dbo.TB_EQUIPMENT (
     Equipment_NM        VARCHAR(20)     NOT NULL,   -- 설비명
     Equipment_Type_CD   VARCHAR(10)     NOT NULL,   -- 설비종류
     Line_ID             VARCHAR(10)     NOT NULL,   -- LINE ID
+    Process_CD          VARCHAR(20)     NOT NULL,   -- 매핑 공정코드
     Station_NO          INT             NULL,       -- JIG 번호
     Serial_NO           VARCHAR(20)     NULL,       -- 설비 제조번호
     Maker_NM            VARCHAR(30)     NULL,       -- 제조사
