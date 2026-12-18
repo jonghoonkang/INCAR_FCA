@@ -16,6 +16,9 @@ GO
 USE [DB_INCAR_FCA];
 GO
 
+SET QUOTED_IDENTIFIER ON;
+GO
+
 -- ============================================================================
 -- 1. 공통 테이블 (Common Code & Master)
 -- ============================================================================
@@ -197,6 +200,7 @@ CREATE TABLE dbo.TB_EQUIPMENT (
     Equipment_NM        VARCHAR(20)     NOT NULL,   -- 설비명
     Equipment_Type_CD   VARCHAR(10)     NOT NULL,   -- 설비종류
     Line_ID             VARCHAR(10)     NOT NULL,   -- LINE ID
+    Process_CD          VARCHAR(20)     NOT NULL,   -- 매핑 공정코드
     Station_NO          INT             NULL,       -- JIG 번호
     Serial_NO           VARCHAR(20)     NULL,       -- 설비 제조번호
     Maker_NM            VARCHAR(30)     NULL,       -- 제조사
@@ -240,6 +244,7 @@ GO
 CREATE TABLE dbo.TB_WORKER (
     User_ID             VARCHAR(10)     NOT NULL,   -- 작업자 ID
     User_PWD            VARCHAR(20)     NOT NULL CONSTRAINT DF_TB_WORKER_User_PWD DEFAULT '111111',   -- 패스워드
+    QR_CD               NVARCHAR(256) COLLATE Latin1_General_100_BIN2 NULL,
     Dept_CD             VARCHAR(30)     NULL,       -- 부서코드
     Position_CD         VARCHAR(30)     NULL,       -- 직급코드 (PMS001)
     Permission_CD       VARCHAR(10)     NOT NULL,   -- 권한코드 (PMT001)
@@ -253,6 +258,7 @@ CREATE TABLE dbo.TB_WORKER (
     Description         VARCHAR(50)     NULL,       -- 설명
     CONSTRAINT PK_TB_WORKER PRIMARY KEY CLUSTERED (User_ID)
 );
+CREATE UNIQUE INDEX UX_TB_WORKER_QR_CD ON dbo.TB_WORKER(QR_CD) WHERE QR_CD IS NOT NULL;
 INSERT INTO dbo.TB_WORKER　(User_ID, User_NM, Position_CD, Permission_CD) VALUES ('admin', 'admin', 'SMGR', 'SYSTEM')
 GO
 
@@ -781,6 +787,138 @@ GO
 -- 2. 공정 관련 테이블
 -- ============================================================================
 
+-- 공정 실행, 검사 결과 및 감사 이력
+IF OBJECT_ID(N'dbo.TB_PROCESS_EXECUTION', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TB_PROCESS_EXECUTION (
+        Execution_ID       BIGINT IDENTITY(1,1) NOT NULL,
+        Request_ID         UNIQUEIDENTIFIER NULL,
+        Request_Hash       VARBINARY(32) NULL,
+        Prev_Execution_ID  BIGINT NULL,
+        Inspection_ID      VARCHAR(20) NULL,
+        Product_ID         VARCHAR(20) NOT NULL,
+        WO_NO              VARCHAR(20) NOT NULL,
+        Lot_NO             VARCHAR(20) NOT NULL,
+        Process_ID         VARCHAR(30) NOT NULL,
+        Equipment_ID       VARCHAR(20) NULL,
+        Worker_ID          VARCHAR(20) NOT NULL,
+        Start_DT           DATETIME2(3) NOT NULL
+            CONSTRAINT DF_TB_PROCESS_EXECUTION_Start_DT DEFAULT SYSUTCDATETIME(),
+        End_DT             DATETIME2(3) NULL,
+        Result_CD          VARCHAR(5) NULL,
+        Error_CD           VARCHAR(10) NULL,
+        Attempt_NO         INT NOT NULL
+            CONSTRAINT DF_TB_PROCESS_EXECUTION_Attempt_NO DEFAULT 1,
+        Use_YN             CHAR(1) NOT NULL
+            CONSTRAINT DF_TB_PROCESS_EXECUTION_Use_YN DEFAULT 'Y',
+        Created_By         VARCHAR(20) NOT NULL
+            CONSTRAINT DF_TB_PROCESS_EXECUTION_Created_By DEFAULT 'SYSTEM',
+        Created_DT         DATETIME2(3) NOT NULL
+            CONSTRAINT DF_TB_PROCESS_EXECUTION_Created_DT DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_TB_PROCESS_EXECUTION PRIMARY KEY CLUSTERED (Execution_ID),
+        CONSTRAINT FK_TB_PROCESS_EXECUTION_PREVIOUS FOREIGN KEY (Prev_Execution_ID)
+            REFERENCES dbo.TB_PROCESS_EXECUTION (Execution_ID),
+        CONSTRAINT CK_TB_PROCESS_EXECUTION_Attempt_NO CHECK (Attempt_NO > 0),
+        CONSTRAINT CK_TB_PROCESS_EXECUTION_Use_YN CHECK (Use_YN IN ('Y', 'N'))
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.TB_INSPECTION_RESULT', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TB_INSPECTION_RESULT (
+        Seq_NO             BIGINT IDENTITY(1,1) NOT NULL,
+        Execution_ID       BIGINT NOT NULL,
+        Inspection_Item_ID VARCHAR(10) NOT NULL,
+        Raw_Value          NVARCHAR(256) NOT NULL,
+        Numeric_Value      DECIMAL(19,6) NULL,
+        Unit               NVARCHAR(20) NULL,
+        Judgment_CD        VARCHAR(5) NULL,
+        Defect_CD          VARCHAR(10) NULL,
+        Measured_By        VARCHAR(20) NOT NULL,
+        Measured_DT        DATETIME2(3) NOT NULL
+            CONSTRAINT DF_TB_INSPECTION_RESULT_Measured_DT DEFAULT SYSUTCDATETIME(),
+        Use_YN             CHAR(1) NOT NULL
+            CONSTRAINT DF_TB_INSPECTION_RESULT_Use_YN DEFAULT 'Y',
+        Created_By         VARCHAR(20) NOT NULL,
+        Created_DT         DATETIME2(3) NOT NULL
+            CONSTRAINT DF_TB_INSPECTION_RESULT_Created_DT DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_TB_INSPECTION_RESULT PRIMARY KEY CLUSTERED (Seq_NO),
+        CONSTRAINT FK_TB_INSPECTION_RESULT_EXECUTION FOREIGN KEY (Execution_ID)
+            REFERENCES dbo.TB_PROCESS_EXECUTION (Execution_ID),
+        CONSTRAINT FK_TB_INSPECTION_RESULT_ITEM FOREIGN KEY (Inspection_Item_ID)
+            REFERENCES dbo.TB_INSPECTION_ITEM (Inspection_Item_ID),
+        CONSTRAINT CK_TB_INSPECTION_RESULT_Use_YN CHECK (Use_YN IN ('Y', 'N'))
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.TB_AUDIT_HISTORY', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TB_AUDIT_HISTORY (
+        Audit_ID      BIGINT IDENTITY(1,1) NOT NULL,
+        Request_ID    UNIQUEIDENTIFIER NULL,
+        User_ID       VARCHAR(20) NOT NULL,
+        Action_CD     VARCHAR(20) NOT NULL,
+        Entity_Type   VARCHAR(50) NOT NULL,
+        Entity_ID     NVARCHAR(200) NOT NULL,
+        Before_JSON   NVARCHAR(MAX) NULL,
+        After_JSON    NVARCHAR(MAX) NULL,
+        Client_IP     VARCHAR(45) NULL,
+        Created_DT    DATETIME2(3) NOT NULL
+            CONSTRAINT DF_TB_AUDIT_HISTORY_Created_DT DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_TB_AUDIT_HISTORY PRIMARY KEY CLUSTERED (Audit_ID),
+        CONSTRAINT CK_TB_AUDIT_HISTORY_Before_JSON
+            CHECK (Before_JSON IS NULL OR ISJSON(Before_JSON) = 1),
+        CONSTRAINT CK_TB_AUDIT_HISTORY_After_JSON
+            CHECK (After_JSON IS NULL OR ISJSON(After_JSON) = 1)
+    );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.TB_PROCESS_EXECUTION')
+      AND name = N'UX_TB_PROCESS_EXECUTION_Request_ID'
+)
+    CREATE UNIQUE INDEX UX_TB_PROCESS_EXECUTION_Request_ID
+        ON dbo.TB_PROCESS_EXECUTION (Request_ID) WHERE Request_ID IS NOT NULL;
+GO
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.TB_PROCESS_EXECUTION')
+      AND name = N'IX_TB_PROCESS_EXECUTION_Product_DT'
+)
+    CREATE INDEX IX_TB_PROCESS_EXECUTION_Product_DT
+        ON dbo.TB_PROCESS_EXECUTION (Product_ID, Created_DT DESC)
+        INCLUDE (Process_ID, Result_CD, Error_CD, WO_NO);
+GO
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.TB_INSPECTION_RESULT')
+      AND name = N'IX_TB_INSPECTION_RESULT_Execution'
+)
+    CREATE INDEX IX_TB_INSPECTION_RESULT_Execution
+        ON dbo.TB_INSPECTION_RESULT (Execution_ID, Seq_NO)
+        INCLUDE (Inspection_Item_ID, Raw_Value, Numeric_Value, Judgment_CD);
+GO
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.TB_AUDIT_HISTORY')
+      AND name = N'IX_TB_AUDIT_HISTORY_Entity_DT'
+)
+    CREATE INDEX IX_TB_AUDIT_HISTORY_Entity_DT
+        ON dbo.TB_AUDIT_HISTORY (Entity_Type, Entity_ID, Created_DT DESC);
+GO
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE object_id = OBJECT_ID(N'dbo.TB_AUDIT_HISTORY')
+      AND name = N'IX_TB_AUDIT_HISTORY_User_DT'
+)
+    CREATE INDEX IX_TB_AUDIT_HISTORY_User_DT
+        ON dbo.TB_AUDIT_HISTORY (User_ID, Created_DT DESC);
+GO
+
 -- 제품 마스터 (재공/WIP 상태)
 IF OBJECT_ID('dbo.TB_PRODUCT_MASTER', 'U') IS NOT NULL DROP TABLE dbo.TB_PRODUCT_MASTER;
 GO
@@ -807,58 +945,6 @@ CREATE TABLE dbo.TB_PRODUCT_MASTER (
     CONSTRAINT PK_TB_PRODUCT_MASTER PRIMARY KEY CLUSTERED (Product_ID, Inspection_ID)
 );
 GO
-
--- 공정 실행 실적 (X)
---IF OBJECT_ID('dbo.TB_PROCESS_EXECUTION', 'U') IS NOT NULL DROP TABLE dbo.TB_PROCESS_EXECUTION;
---GO
---CREATE TABLE dbo.TB_PROCESS_EXECUTION (
---    Execution_ID        VARCHAR(20)     NOT NULL,   -- 실적 ID
---    Prev_Execution_ID   VARCHAR(20)     NOT NULL,   -- 이전 실적 ID
---    Product_ID          VARCHAR(20)     NOT NULL,   -- 생산품 ID
---    WO_NO               VARCHAR(20)     NOT NULL,   -- 작업지시 번호
---    Lot_NO              VARCHAR(20)     NOT NULL,   -- LOT 번호
---    Start_DT            DATETIME2(0)    NOT NULL,   -- 생산 시작시간
---    End_DT              DATETIME2(0)    NULL,       -- 생산 완료시간
---    Result_CD           VARCHAR(5)      NULL,       -- 결과코드
---    Error_CD            VARCHAR(5)      NULL,       -- 에러코드
---    Use_YN              CHAR(1)         NOT NULL CONSTRAINT DF_TB_PROCESS_EXECUTION_Use_YN DEFAULT 'Y',   -- 사용 여부 (Y, N)
---    Created_By          VARCHAR(10)     NOT NULL CONSTRAINT DF_TB_PROCESS_EXECUTION_Created_By DEFAULT 'SYSTEM',   -- 생성인
---    Created_DT          DATETIME2(0)    NOT NULL CONSTRAINT DF_TB_PROCESS_EXECUTION_Created_DT DEFAULT SYSUTCDATETIME(),  -- 생성일자
---    Modified_By         VARCHAR(10)     NULL,       -- 수정인
---    Modified_DT         DATETIME2(0)    NULL,       -- 수정일자
---    Description         VARCHAR(50)     NULL,       -- 설명    
---    CONSTRAINT PK_TB_PROCESS_EXECUTION PRIMARY KEY CLUSTERED (Execution_ID)
---);
---GO
-
--- 검사 결과 테이블 (X)
---IF OBJECT_ID('dbo.TB_INSPECTION_RESULT', 'U') IS NOT NULL DROP TABLE dbo.TB_INSPECTION_RESULT;
---GO
---CREATE TABLE dbo.TB_INSPECTION_RESULT (
---    Seq_NO              BIGINT IDENTITY(1,1) NOT NULL,  -- 검사 결과 순번
---    Inspection_ID       VARCHAR(20)     NOT NULL,   -- 공정 검사 ID
---    Execution_ID        VARCHAR(20)     NOT NULL,   -- 실적 ID
---    Product_ID          VARCHAR(20)     NOT NULL,   -- 생산품 ID
---    WO_NO               VARCHAR(20)     NOT NULL,   -- 작업지시 번호
---    Lot_NO              VARCHAR(20)     NOT NULL,   -- LOT 번호
---    Process_ID          VARCHAR(20)     NOT NULL,   -- 공정 ID
---    Equipment_ID        VARCHAR(10)     NOT NULL,   -- 설비 ID
---    Worker_ID           VARCHAR(10)     NOT NULL,   -- 작업자 ID
---    Values              VARCHAR(MAX)    NOT NULL,   -- 결과값 - 구분자';' (value1;value2;value3;...)
---    Start_DT            DATETIME2(0)    NOT NULL,   -- 검사 시작시간
---    End_DT              DATETIME2(0)    NULL,       -- 검사 종료시간
---    PCheck              VARCHAR(5)      NULL,       -- 이전공정 결과
---    Result_CD           VARCHAR(5)      NULL,       -- 결과코드
---    Error_CD            VARCHAR(5)      NULL,       -- 에러코드
---    Use_YN              CHAR(1)         NOT NULL CONSTRAINT DF_TB_INSPECTION_RESULT_Use_YN DEFAULT 'Y',   -- 사용 여부 (Y, N)
---    Created_By          VARCHAR(10)     NOT NULL CONSTRAINT DF_TB_INSPECTION_RESULT_Created_By DEFAULT 'SYSTEM',   -- 생성인
---    Created_DT          DATETIME2(0)    NOT NULL CONSTRAINT DF_TB_INSPECTION_RESULT_Created_DT DEFAULT SYSUTCDATETIME(),  -- 생성일자
---    Modified_By         VARCHAR(10)     NULL,       -- 수정인
---    Modified_DT         DATETIME2(0)    NULL,       -- 수정일자
---    Description         VARCHAR(50)     NULL,       -- 설명 
---    CONSTRAINT PK_TB_INSPECTION_RESULT PRIMARY KEY CLUSTERED (Inspection_ID)
---);
---GO
 
 -- 검사 이력을 남겨야 하는 구조인데, 아래 테이블을 사용할 경우 마지막 검사 이력만 남게됨.
 -- INSPECTION_RESULT 가 쌓이는 구조로 변경해야함.
