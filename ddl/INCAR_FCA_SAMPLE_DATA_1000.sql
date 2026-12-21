@@ -15,6 +15,12 @@ BEGIN TRY
 
     DECLARE @Batch_ID VARCHAR(20) = 'SAMP-1000';
     DECLARE @Today DATETIME2(0) = SYSUTCDATETIME();
+    DECLARE @Day_Start DATETIME2(0) = CONVERT(DATETIME2(0), CONVERT(DATE, @Today));
+    DECLARE @Available_Seconds INT = CASE
+        WHEN DATEDIFF(SECOND, @Day_Start, @Today) > 1440
+            THEN DATEDIFF(SECOND, @Day_Start, @Today) - 1440
+        ELSE 0
+    END;
     DECLARE @Plan_Start DATETIME2(0) = DATEADD(DAY, -2, @Today);
     DECLARE @Plan_End DATETIME2(0) = DATEADD(DAY, 2, @Today);
 
@@ -428,12 +434,12 @@ BEGIN TRY
             WHEN N.Number <= 800 THEN
                 CASE
                     WHEN N.Number % 10 = 0 THEN
-                        CASE N.Number % 5
-                            WHEN 1 THEN 1
-                            WHEN 2 THEN 7
-                            WHEN 3 THEN 8
-                            WHEN 4 THEN 9
-                            ELSE 10
+                        CASE D.Defect_CD
+                            WHEN 'DEF01' THEN 1
+                            WHEN 'DEF02' THEN 7
+                            WHEN 'DEF03' THEN 6
+                            WHEN 'DEF04' THEN 8
+                            WHEN 'DEF05' THEN 9
                         END
                     ELSE 11
                 END
@@ -447,23 +453,30 @@ BEGIN TRY
         END,
         CASE
             WHEN N.Number <= 800 AND N.Number % 10 = 0 THEN
-                CASE N.Number % 5
-                    WHEN 1 THEN 'DEF01'
-                    WHEN 2 THEN 'DEF02'
-                    WHEN 3 THEN 'DEF03'
-                    WHEN 4 THEN 'DEF04'
-                    ELSE 'DEF05'
-                END
+                D.Defect_CD
             ELSE NULL
         END,
         CASE WHEN N.Number <= 800 THEN 'DONE' ELSE 'RUN' END,
-        DATEADD(MINUTE, N.Number * 2, @Plan_Start),
+        T.Start_DT,
         CASE
             WHEN N.Number <= 800
-                THEN DATEADD(MINUTE, N.Number * 2 + 24, @Plan_Start)
+                THEN CASE WHEN DATEADD(MINUTE, 24, T.Start_DT) > @Today
+                          THEN @Today ELSE DATEADD(MINUTE, 24, T.Start_DT) END
             ELSE NULL
         END
-      FROM Numbers AS N;
+      FROM Numbers AS N
+      CROSS APPLY (VALUES (
+          CASE
+              WHEN ((N.Number / 10 - 1) % 10) < 3 THEN 'DEF01'
+              WHEN ((N.Number / 10 - 1) % 10) < 5 THEN 'DEF02'
+              WHEN ((N.Number / 10 - 1) % 10) < 7 THEN 'DEF03'
+              WHEN ((N.Number / 10 - 1) % 10) < 9 THEN 'DEF04'
+              ELSE 'DEF05'
+          END
+      )) AS D(Defect_CD)
+      CROSS APPLY (VALUES (
+          DATEADD(SECOND, CONVERT(INT, @Available_Seconds * (N.Number - 1) / 1000), @Day_Start)
+      )) AS T(Start_DT);
 
     INSERT INTO dbo.TB_PRODUCT_MASTER (
         Inspection_ID, Product_ID, WO_NO, Lot_NO,
@@ -550,11 +563,12 @@ BEGIN TRY
         M.Process_CD,
         CONCAT('EQ-', RIGHT('000' + CAST(M.Sequence_NO AS VARCHAR(3)), 3)),
         CONCAT('OP-', RIGHT('00' + CAST((P.Product_NO % 4) + 1 AS VARCHAR(2)), 2)),
-        DATEADD(SECOND, (M.Sequence_NO - 1) * 30, P.Start_DT),
+        CASE WHEN T.Start_DT > @Today THEN @Today ELSE T.Start_DT END,
         CASE
             WHEN M.Sequence_NO = P.Current_Step AND P.Process_State = 'RUN'
                 THEN NULL
-            ELSE DATEADD(SECOND, (M.Sequence_NO - 1) * 30 + 20, P.Start_DT)
+            WHEN T.End_DT > @Today THEN @Today
+            ELSE T.End_DT
         END,
         CASE
             WHEN M.Sequence_NO = P.Current_Step AND P.Process_State = 'RUN' THEN NULL
@@ -568,9 +582,13 @@ BEGIN TRY
         1,
         'Y',
         'SAMPLE',
-        DATEADD(SECOND, (M.Sequence_NO - 1) * 30, P.Start_DT)
+        CASE WHEN T.Start_DT > @Today THEN @Today ELSE T.Start_DT END
       FROM #Products AS P
-      JOIN #Process_Map AS M ON M.Sequence_NO <= P.Current_Step;
+      JOIN #Process_Map AS M ON M.Sequence_NO <= P.Current_Step
+      CROSS APPLY (VALUES (
+          DATEADD(SECOND, (M.Sequence_NO - 1) * 30, P.Start_DT),
+          DATEADD(SECOND, (M.Sequence_NO - 1) * 30 + 20, P.Start_DT)
+      )) AS T(Start_DT, End_DT);
 
     INSERT INTO dbo.TB_INSPECTION_RESULT (
         Execution_ID, Inspection_Item_ID, Raw_Value, Numeric_Value,
@@ -778,6 +796,19 @@ BEGIN TRY
 
     IF (SELECT COUNT(*) FROM dbo.TB_PRODUCT_MASTER WHERE Product_ID LIKE @Batch_ID + '-%' AND Result_CD IS NULL) <> 200
         THROW 60004, N'재공 데이터가 200건이 아닙니다.', 1;
+
+    IF (SELECT COUNT(DISTINCT Error_CD) FROM dbo.TB_PRODUCT_MASTER
+         WHERE Product_ID LIKE @Batch_ID + '-%' AND Result_CD = 'NG') <> 5
+        THROW 60007, N'샘플 불량 유형이 5가지가 아닙니다.', 1;
+
+    IF EXISTS (
+        SELECT 1
+          FROM dbo.TB_PRODUCT_MASTER AS P
+          LEFT JOIN dbo.TB_DEFECT_CODE AS D ON D.Defect_CD = P.Error_CD
+         WHERE P.Product_ID LIKE @Batch_ID + '-%' AND P.Result_CD = 'NG'
+           AND (D.Defect_CD IS NULL OR D.Process_CD <> P.Process_ID)
+    )
+        THROW 60008, N'샘플 불량 코드와 공정이 일치하지 않습니다.', 1;
 
     IF EXISTS (
         SELECT 1

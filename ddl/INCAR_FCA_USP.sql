@@ -493,6 +493,7 @@ BEGIN
     DECLARE @UserID    VARCHAR(10)  = LTRIM(RTRIM(@P_User_ID));
     DECLARE @ActorID   VARCHAR(10)  = ISNULL(NULLIF(LTRIM(RTRIM(@P_Login_ID)), ''), 'SYSTEM');
     DECLARE @RawStr    VARCHAR(MAX) = LTRIM(RTRIM(ISNULL(@P_Checked_Processes, '')));
+    DECLARE @Current_Month CHAR(6) = CONVERT(CHAR(6), SYSUTCDATETIME(), 112);
 
     -- 체크된 (공정코드, 숙련도코드) 저장용 테이블 변수
     DECLARE @ParsedSkills TABLE (
@@ -555,7 +556,20 @@ BEGIN
                 Certified_DT, Use_YN, Created_By, Created_DT
             )
             VALUES (
-                LEFT(@UserID + '_' + S.Process_CD, 30),
+                'WSK_' + @Current_Month + '_P' +
+                RIGHT('0000' + S.Process_CD, 4) + '_' +
+                RIGHT(
+                    '0000' + CAST(
+                        (
+                            SELECT ISNULL(MAX(TRY_CONVERT(INT, RIGHT(W.Work_Skill_ID, 4))), 0) + 1
+                              FROM dbo.TB_WORK_SKILL W WITH (UPDLOCK, HOLDLOCK)
+                             WHERE W.Work_Skill_ID LIKE
+                                   'WSK_' + @Current_Month + '_P' + S.Process_CD + '\_%'
+                                   ESCAPE '\'
+                        ) AS VARCHAR(10)
+                    ),
+                    4
+                ),
                 S.User_ID,
                 S.Process_CD,
                 S.Skill_Level_CD,
@@ -1039,11 +1053,51 @@ CREATE OR ALTER PROCEDURE dbo.USP_GET_WORK_ORDER_LOTS
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT  L.Lot_NO, L.WO_NO, L.Plan_QTY,
+    SELECT  L.Lot_NO, L.WO_NO, W.Model_CD,
+            R.Route_ID,
+            COALESCE(PM.Current_Process_ID, RD.Current_Process_ID) AS Current_Process_ID,
+            L.Plan_QTY AS Initial_Qty,
+            ISNULL(PM.Product_Qty, 0) AS Current_Qty,
+            L.Plan_QTY,
             CONVERT(VARCHAR(19), L.Start_DT, 120) AS Start_DT, CONVERT(VARCHAR(19), L.End_DT, 120) AS End_DT,
             ISNULL(L.Good_QTY, 0) AS Good_QTY, ISNULL(L.Defect_QTY, 0) AS Defect_QTY, ISNULL(L.Completion_QTY, 0) AS Completion_QTY,
             L.Status_CD, ISNULL(C.Name, L.Status_CD) AS Status_NM, L.Use_YN, CONVERT(VARCHAR(19), L.Created_DT, 120) AS Created_DT
       FROM  dbo.TB_LOT_MASTER L
+      JOIN  dbo.TB_WORK_ORDER W ON W.WO_NO = L.WO_NO
+      OUTER APPLY (
+          SELECT TOP (1) PR.Route_ID
+            FROM dbo.TB_PROCESS_ROUTE PR
+           WHERE PR.Model_CD = W.Model_CD
+             AND PR.Use_YN = 'Y'
+             AND PR.Status_CD = 'APP'
+             AND SYSUTCDATETIME() >= PR.Effective_From_DT
+             AND (PR.Effective_To_DT IS NULL OR SYSUTCDATETIME() <= PR.Effective_To_DT)
+           ORDER BY PR.Effective_From_DT DESC, PR.Route_ID
+      ) R
+      OUTER APPLY (
+          SELECT TOP (1) PRD.Process_CD AS Current_Process_ID
+            FROM dbo.TB_PROCESS_ROUTE_DETAIL PRD
+           WHERE PRD.Route_ID = R.Route_ID
+             AND PRD.Use_YN = 'Y'
+           ORDER BY PRD.Sequence_NO ASC, PRD.RouteD_ID
+      ) RD
+      OUTER APPLY (
+          SELECT TOP (1)
+                 P.Process_ID AS Current_Process_ID,
+                 PS.Product_Qty
+            FROM dbo.TB_PRODUCT_MASTER P
+            CROSS JOIN (
+                SELECT COUNT(DISTINCT P2.Product_ID) AS Product_Qty
+                  FROM dbo.TB_PRODUCT_MASTER P2
+                 WHERE P2.WO_NO = L.WO_NO
+                   AND P2.Lot_NO = L.Lot_NO
+                   AND P2.Use_YN = 'Y'
+            ) PS
+           WHERE P.WO_NO = L.WO_NO
+             AND P.Lot_NO = L.Lot_NO
+             AND P.Use_YN = 'Y'
+           ORDER BY P.Modified_DT DESC, P.Created_DT DESC, P.Product_ID DESC
+      ) PM
       LEFT  JOIN dbo.TB_COMM_CODE C ON C.Group_CD = 'STA003' AND C.Code = L.Status_CD
      WHERE  L.WO_NO = @P_WO_NO
     ORDER BY L.Lot_NO ASC;
@@ -1057,7 +1111,7 @@ IF OBJECT_ID('dbo.USP_APPROVE_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.U
 GO
 CREATE OR ALTER PROCEDURE dbo.USP_APPROVE_WORK_ORDER
     @P_WO_NO        VARCHAR(20),
-    @P_Action_YN    CHAR(1),    -- 확인(Y), 취소(N)
+    @P_Action_YN    CHAR(1),
     @P_Login_ID     VARCHAR(10) = 'SYSTEM',
     @P_Lot_Size     INT         = 0
 AS
@@ -1074,7 +1128,9 @@ BEGIN
                 @First_Proc     VARCHAR(20);
         DECLARE @CurrentDT      DATETIME2(0) = SYSUTCDATETIME();
 
-        -- 1. 작업지시 유효성 및 상태('REG') 확인
+        IF @P_Action_YN <> 'Y'
+            THROW 51007, N'확정 API는 승인 또는 완료 처리만 지원합니다.', 1;
+
         SELECT  @Model_CD      = Model_CD,
                 @Plan_QTY      = Plan_QTY,
                 @Start_Plan_DT = Start_Plan_DT,
@@ -1083,53 +1139,47 @@ BEGIN
           FROM  dbo.TB_WORK_ORDER WITH (UPDLOCK, HOLDLOCK)
          WHERE  WO_NO = @P_WO_NO;
 
-         PRINT @Status_CD
-
         IF @Status_CD IS NULL
             THROW 51002, N'존재하지 않는 작업지시 번호입니다.', 1;
 
-        -- 등록(REG), 확정(CFM), 생산중(PRD), 완료(CC), 취소(CN)
         IF @Status_CD = 'REG'
         BEGIN
-            SET @Status_CD = CASE WHEN @P_Action_YN = 'Y' THEN 'CFM' ELSE 'CN' END;
             UPDATE dbo.TB_WORK_ORDER
-               SET Status_CD   = @Status_CD,
+               SET Status_CD   = 'CFM',
                    Approve_DT  = @CurrentDT,
                    Modified_By = @P_Login_ID,
                    Modified_DT = @CurrentDT
              WHERE WO_NO = @P_WO_NO;
         END
-        ELSE IF @Status_CD = 'CFM'
-        BEGIN
-            IF @P_Action_YN = 'N'
-                THROW 51003, N'확정(CFM) 상태의 작업지시는 취소(CN)만 할 수 있습니다.', 1;
-
-            SET @Status_CD = 'CN';
-            UPDATE dbo.TB_WORK_ORDER
-               SET Status_CD   = @Status_CD,
-                   Approve_DT  = @CurrentDT,
-                   Modified_By = @P_Login_ID,
-                   Modified_DT = @CurrentDT
-             WHERE WO_NO = @P_WO_NO
-               AND @P_Action_YN = 'N';
-        END
         ELSE IF @Status_CD = 'PRD'
         BEGIN
-            IF @P_Action_YN = 'N'
-                THROW 51003, N'생상중(PRD) 상태의 작업지시는 취소(CN)할 수 없습니다.', 1;
-
-            SET @Status_CD = 'CC';
             UPDATE dbo.TB_WORK_ORDER
-               SET Status_CD   = @Status_CD,
-                   Approve_DT  = @CurrentDT,
+               SET Status_CD   = 'CC',
+                   Release_DT  = @CurrentDT,
+                   Modified_By = @P_Login_ID,
+                   Modified_DT = @CurrentDT
+             WHERE WO_NO = @P_WO_NO;
+
+            UPDATE dbo.TB_LOT_MASTER
+               SET Status_CD   = 'CC',
                    Modified_By = @P_Login_ID,
                    Modified_DT = @CurrentDT
              WHERE WO_NO = @P_WO_NO
-               AND @P_Action_YN = 'Y';
-            -- TODO : 완료에 따른 LOT MASTER, PRODUCT MASTER 테이블의 양품/불량/완료일 등 처리
+               AND Use_YN = 'Y'
+               AND Status_CD <> 'CN';
+
+            COMMIT TRANSACTION;
+            EXEC dbo.USP_GET_WORK_ORDER_LOTS @P_WO_NO = @P_WO_NO;
+            RETURN;
+        END
+        ELSE
+        BEGIN
+            THROW 51003, N'등록(REG) 상태는 확정, 생산중(PRD) 상태는 완료만 할 수 있습니다.', 1;
         END
 
-        -- 2. 모델에 매핑된 활성 라우팅 및 첫 번째 공정(Process_ID) 조회
+        IF @P_Lot_Size <= 0
+            THROW 51006, N'LOT 분할단위는 1 이상이어야 합니다.', 1;
+
         SELECT  TOP 1 @Route_ID = Route_ID
           FROM  dbo.TB_PROCESS_ROUTE
          WHERE  Model_CD = @Model_CD
@@ -1149,20 +1199,17 @@ BEGIN
         IF @First_Proc IS NULL
             THROW 51005, N'해당 라우팅에 등록된 활성 공정 상세 정보가 없습니다.', 1;
 
-        -- 3. LOT 분할 수량 계산 및 16자리 자동 채번 (LOT-YYYYMMDD-0001 = 16자리)
         DECLARE @Unit_Size   INT = CASE WHEN ISNULL(@P_Lot_Size, 0) <= 0 THEN @Plan_QTY ELSE @P_Lot_Size END;
         DECLARE @Remain_Qty  INT = @Plan_QTY;
         DECLARE @Current_Qty INT;
-        --DECLARE @LotPrefix   VARCHAR(7) = 'LOT' + CONVERT(VARCHAR(8), SYSUTCDATETIME(), 12);
         DECLARE @LotPrefix   VARCHAR(20) = 'LOT-' + LEFT(REPLACE(SYSUTCDATETIME(), '-', ''), 8) + '-';
         DECLARE @NextLotSeq  INT;
         DECLARE @New_Lot_NO  VARCHAR(20);
 
-        SELECT @NextLotSeq = ISNULL(MAX(CAST(RIGHT(Lot_NO, 4) AS INT)), 0) + 1
+        SELECT @NextLotSeq = ISNULL(MAX(CAST(RIGHT(Lot_NO, 4) AS INT)), 0)
           FROM dbo.TB_LOT_MASTER WITH (UPDLOCK, HOLDLOCK)
          WHERE Lot_NO LIKE @LotPrefix + '%';
 
-        -- LOT 생성수 = 계획량(Plan_QTY) / LOT 단위 수량(Lot_Size)
         WHILE @Remain_Qty > 0
         BEGIN
             SET @NextLotSeq = @NextLotSeq + 1;
@@ -1182,17 +1229,8 @@ BEGIN
             SET @Remain_Qty = @Remain_Qty - @Current_Qty;
         END
 
-        -- 4. 작업지시 상태를 'CFM'(확정)으로 업데이트
-        --UPDATE dbo.TB_WORK_ORDER
-        --SET Status_CD   = 'CFM',
-        --    Release_DT  = SYSUTCDATETIME(),
-        --    Modified_By = @P_Login_ID,
-        --    Modified_DT = SYSUTCDATETIME()
-        --WHERE WO_NO = @P_WO_NO;
-
         COMMIT TRANSACTION;
 
-        -- 5. 생성된 LOT 목록 즉시 반환
         EXEC dbo.USP_GET_WORK_ORDER_LOTS @P_WO_NO = @P_WO_NO;
     END TRY
     BEGIN CATCH
@@ -1204,7 +1242,7 @@ END;
 GO
 
 -------------------------------------------------------------------------------
--- 작업지시 생산 개시 (USP_RELEASE_WORK_ORDER)
+-- 작업지시 취소 (USP_RELEASE_WORK_ORDER)
 -------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_RELEASE_WORK_ORDER', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_RELEASE_WORK_ORDER;
 GO
@@ -1232,43 +1270,32 @@ BEGIN
             RETURN;
         END
 
-        IF @Status_CD <> 'CFM'
+        IF @Status_CD NOT IN ('REG', 'CFM')
         BEGIN
             ROLLBACK TRANSACTION;
-            SELECT 'NG' AS RESULT, N'확정(CFM) 상태의 작업지시만 생산을 시작할 수 있습니다.' AS ERR_MSG;
-            RETURN;
-        END
-
-        IF NOT EXISTS (
-            SELECT 1
-              FROM dbo.TB_LOT_MASTER WITH (UPDLOCK, HOLDLOCK)
-             WHERE WO_NO = @P_WO_NO
-               AND Use_YN = 'Y'
-        )
-        BEGIN
-            ROLLBACK TRANSACTION;
-            SELECT 'NG' AS RESULT, N'생산 개시할 활성 LOT이 없습니다.' AS ERR_MSG;
+            SELECT 'NG' AS RESULT, N'등록(REG) 또는 확정(CFM) 상태의 작업지시만 취소할 수 있습니다.' AS ERR_MSG;
             RETURN;
         END
 
         UPDATE dbo.TB_WORK_ORDER
-           SET Status_CD = 'PRD',
-               Release_DT = @Current_DT,
+           SET Status_CD = 'CN',
+               Approve_DT = @Current_DT,
+               Release_DT = NULL,
                Modified_By = @P_Login_ID,
                Modified_DT = @Current_DT
          WHERE WO_NO = @P_WO_NO
-           AND Status_CD = 'CFM';
+           AND Status_CD IN ('REG', 'CFM');
 
         UPDATE dbo.TB_LOT_MASTER
-           SET Status_CD = 'PRD',
+           SET Status_CD = 'CN',
                Modified_By = @P_Login_ID,
                Modified_DT = @Current_DT
          WHERE WO_NO = @P_WO_NO
            AND Use_YN = 'Y'
-           AND Status_CD = 'REG';
+           AND Status_CD NOT IN ('CC', 'CN');
 
         COMMIT TRANSACTION;
-        SELECT 'OK' AS RESULT, @P_WO_NO AS WO_NO, 'PRD' AS Status_CD;
+        SELECT 'OK' AS RESULT, @P_WO_NO AS WO_NO, 'CN' AS Status_CD;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -1631,11 +1658,15 @@ CREATE OR ALTER PROCEDURE dbo.USP_SET_PROCESS_ROUTE_DETAIL
     @P_Line_NO                  VARCHAR(10),
     @P_Use_YN                   CHAR(1),
     @P_Description              VARCHAR(50),
-    @P_User_ID                  VARCHAR(20)
+    @P_User_ID                  VARCHAR(20),
+    @P_Original_Sequence_NO     INT = NULL,
+    @P_Original_Line_NO         VARCHAR(10) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON;
     BEGIN TRY
+        BEGIN TRANSACTION;
         DECLARE @Process_CD VARCHAR(20);
         DECLARE @Process_NM VARCHAR(30);
         DECLARE @Inspection_YN CHAR(1);
@@ -1653,6 +1684,7 @@ BEGIN
 
         IF @Process_CD IS NULL OR LEN(@Process_CD) > 10
         BEGIN
+            ROLLBACK TRANSACTION;
             SELECT 'NG' AS RESULT, N'사용 가능한 공정이 없거나 공정 코드가 허용 길이를 초과했습니다.' AS ERR_MSG;
             RETURN;
         END
@@ -1666,6 +1698,7 @@ BEGIN
 
             IF @PreProcess_CD IS NULL OR LEN(@PreProcess_CD) > 10
             BEGIN
+                ROLLBACK TRANSACTION;
                 SELECT 'NG' AS RESULT, N'선행 공정을 찾을 수 없거나 공정 코드가 허용 길이를 초과했습니다.' AS ERR_MSG;
                 RETURN;
             END
@@ -1673,6 +1706,7 @@ BEGIN
 
         IF NOT EXISTS (SELECT 1 FROM dbo.TB_PROCESS_ROUTE WHERE Route_ID = @P_Route_ID)
         BEGIN
+            ROLLBACK TRANSACTION;
             SELECT 'NG' AS RESULT, N'라우팅 마스터를 찾을 수 없습니다.' AS ERR_MSG;
             RETURN;
         END
@@ -1681,7 +1715,60 @@ BEGIN
            OR @P_Required_YN NOT IN ('Y', 'N')
            OR @P_Use_YN NOT IN ('Y', 'N')
         BEGIN
+            ROLLBACK TRANSACTION;
             SELECT 'NG' AS RESULT, N'라우팅 상세 필수 값이 유효하지 않습니다.' AS ERR_MSG;
+            RETURN;
+        END
+
+        IF @P_Original_Sequence_NO IS NOT NULL
+           AND NULLIF(LTRIM(RTRIM(@P_Original_Line_NO)), '') IS NOT NULL
+        BEGIN
+            SELECT @RouteD_ID = RouteD_ID
+              FROM dbo.TB_PROCESS_ROUTE_DETAIL WITH (UPDLOCK, HOLDLOCK)
+             WHERE Route_ID = @P_Route_ID
+               AND Sequence_NO = @P_Original_Sequence_NO
+               AND Line_NO = @P_Original_Line_NO;
+
+            IF @RouteD_ID IS NULL
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 'NG' AS RESULT, N'수정할 라우팅 상세 공정을 찾을 수 없습니다.' AS ERR_MSG;
+                RETURN;
+            END
+
+            IF EXISTS (
+                SELECT 1
+                  FROM dbo.TB_PROCESS_ROUTE_DETAIL
+                 WHERE Route_ID = @P_Route_ID
+                   AND Sequence_NO = @P_Sequence_NO
+                   AND Line_NO = @P_Line_NO
+                   AND RouteD_ID <> @RouteD_ID
+            )
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 'NG' AS RESULT, N'변경하려는 공정 순번과 라인이 이미 사용 중입니다.' AS ERR_MSG;
+                RETURN;
+            END
+
+            UPDATE dbo.TB_PROCESS_ROUTE_DETAIL
+               SET Process_CD = @Process_CD,
+                   Process_NM = @Process_NM,
+                   Sequence_NO = @P_Sequence_NO,
+                   Required_YN = @P_Required_YN,
+                   Inspection_YN = @Inspection_YN,
+                   PreProcess_CD = @PreProcess_CD,
+                   Line_NO = @P_Line_NO,
+                   STD_Cycle_Time = @STD_Cycle_Time,
+                   Rework_Allowed_YN = 'N',
+                   Rework_Process_CD = NULL,
+                   Use_YN = @P_Use_YN,
+                   Description = @P_Description,
+                   Modified_By = @P_User_ID,
+                   Modified_DT = SYSUTCDATETIME()
+             WHERE RouteD_ID = @RouteD_ID;
+
+            COMMIT TRANSACTION;
+            SELECT 'OK' AS RESULT, N'라우팅 공정 순서가 저장되었습니다.' AS Message;
             RETURN;
         END
 
@@ -1722,9 +1809,11 @@ BEGIN
             INSERT (RouteD_ID, Route_ID, Process_CD, Process_NM, Sequence_NO, Required_YN, Inspection_YN, PreProcess_CD, Line_NO, STD_Cycle_Time, Rework_Allowed_YN, Rework_Process_CD, Use_YN, Description, Created_By, Created_DT)
             VALUES (@RouteD_ID, @P_Route_ID, @Process_CD, @Process_NM, @P_Sequence_NO, @P_Required_YN, @Inspection_YN, @PreProcess_CD, @P_Line_NO, @STD_Cycle_Time, 'N', NULL, @P_Use_YN, @P_Description, @P_User_ID, SYSUTCDATETIME());
 
+        COMMIT TRANSACTION;
         SELECT 'OK' AS RESULT, N'라우팅 공정 순서가 저장되었습니다.' AS Message;
     END TRY
     BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         EXEC USP_GetError;
         THROW;
     END CATCH
@@ -2948,11 +3037,11 @@ BEGIN
           FROM dbo.TB_WORK_ORDER AS W
          WHERE W.WO_NO = @WO_NO AND W.Use_YN = 'Y';
 
-        IF @Model_CD IS NULL OR ISNULL(@Work_Order_Status, '') <> 'PRD'
+        IF @Model_CD IS NULL OR ISNULL(@Work_Order_Status, '') NOT IN ('CFM', 'PRD')
         BEGIN
             SELECT 'NG' AS RESULT, '54007' AS ECODE, @P_Product_ID AS Product_ID,
                    @P_Process_CD AS Process_CD, @WO_NO AS WO_NO, @Lot_NO AS Lot_NO,
-                   N'생산 중(PRD) 상태의 활성 작업지시가 필요합니다.' AS MESSAGE;
+                   N'확정(CFM) 또는 생산중(PRD) 상태의 활성 작업지시가 필요합니다.' AS MESSAGE;
             RETURN;
         END
 
@@ -2981,11 +3070,11 @@ BEGIN
           FROM dbo.TB_LOT_MASTER AS L
          WHERE L.Lot_NO = @Lot_NO AND L.WO_NO = @WO_NO AND L.Use_YN = 'Y';
 
-        IF ISNULL(@Lot_Status, '') <> 'PRD'
+        IF ISNULL(@Lot_Status, '') NOT IN ('REG', 'PRD')
         BEGIN
             SELECT 'NG' AS RESULT, '54008' AS ECODE, @P_Product_ID AS Product_ID,
                    @P_Process_CD AS Process_CD, @WO_NO AS WO_NO, @Lot_NO AS Lot_NO,
-                   N'작업지시와 연결된 생산 중(PRD) 상태의 활성 LOT이 필요합니다.' AS MESSAGE;
+                   N'작업지시와 연결된 활성 LOT가 필요합니다.' AS MESSAGE;
             RETURN;
         END
 
@@ -3328,6 +3417,22 @@ BEGIN
             RETURN;
         END
 
+        UPDATE dbo.TB_WORK_ORDER
+           SET Status_CD = 'PRD',
+               Release_DT = COALESCE(Release_DT, @Now),
+               Modified_By = @P_User_ID,
+               Modified_DT = @Now
+         WHERE WO_NO = @P_WO_NO
+           AND Status_CD = 'CFM';
+
+        UPDATE dbo.TB_LOT_MASTER
+           SET Status_CD = 'PRD',
+               Modified_By = @P_User_ID,
+               Modified_DT = @Now
+         WHERE Lot_NO = @P_Lot_NO
+           AND WO_NO = @P_WO_NO
+           AND Status_CD = 'REG';
+
         SET @Inspection_ID = COALESCE(
             @Previous_Inspection_ID,
             @P_Inspection_ID,
@@ -3381,16 +3486,16 @@ BEGIN
                AND Inspection_ID = @Inspection_ID;
         END
 
-        INSERT INTO dbo.TB_PROCESS_EXECUTION (
-            Request_ID, Request_Hash, Inspection_ID, Product_ID, WO_NO, Lot_NO,
-            Process_ID, Equipment_ID, Worker_ID, Start_DT, End_DT, Result_CD,
-            Error_CD, Created_By
-        )
-        VALUES (
-            @Request_ID, @Request_Hash, @Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO,
-            @P_Process_CD, JSON_VALUE(@JsonInput, '$.Equipment_ID'), @P_User_ID,
-            @Start_DT, @Finished_DT, @P_Result_CD, @P_Error_CD, @P_User_ID
-        );
+        --INSERT INTO dbo.TB_PROCESS_EXECUTION (
+        --    Request_ID, Request_Hash, Inspection_ID, Product_ID, WO_NO, Lot_NO,
+        --    Process_ID, Equipment_ID, Worker_ID, Start_DT, End_DT, Result_CD,
+        --    Error_CD, Created_By
+        --)
+        --VALUES (
+        --    @Request_ID, @Request_Hash, @Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO,
+        --    @P_Process_CD, JSON_VALUE(@JsonInput, '$.Equipment_ID'), @P_User_ID,
+        --    @Start_DT, @Finished_DT, @P_Result_CD, @P_Error_CD, @P_User_ID
+        --);
 
         SET @Execution_ID = CONVERT(BIGINT, SCOPE_IDENTITY());
 
@@ -3423,54 +3528,54 @@ BEGIN
         ELSE IF @P_Process_CD = '1500'
             EXEC dbo.USP_SET_PACKING @JsonInput = @Legacy_JsonInput;
 
-        INSERT INTO dbo.TB_INSPECTION_RESULT (
-            Execution_ID,
-            Inspection_Item_ID,
-            Raw_Value,
-            Numeric_Value,
-            Unit,
-            Judgment_CD,
-            Defect_CD,
-            Measured_By,
-            Created_By
-        )
-        SELECT
-            @Execution_ID,
-            Measurements.Inspection_Item_ID,
-            Measurements.Raw_Value,
-            Measurements.Numeric_Value,
-            Measurements.Unit,
-            Measurements.Judgment_CD,
-            Measurements.Defect_CD,
-            @P_User_ID,
-            @P_User_ID
-          FROM OPENJSON(@JsonInput, '$.Measurements')
-          WITH (
-              Inspection_Item_ID VARCHAR(10) '$.Inspection_Item_ID',
-              Raw_Value NVARCHAR(256) '$.Raw_Value',
-              Numeric_Value DECIMAL(19,6) '$.Numeric_Value',
-              Unit NVARCHAR(20) '$.Unit',
-              Judgment_CD VARCHAR(5) '$.Judgment_CD',
-              Defect_CD VARCHAR(10) '$.Defect_CD'
-          ) AS Measurements
-         WHERE Measurements.Inspection_Item_ID IS NOT NULL
-           AND Measurements.Raw_Value IS NOT NULL;
+        --INSERT INTO dbo.TB_INSPECTION_RESULT (
+        --    Execution_ID,
+        --    Inspection_Item_ID,
+        --    Raw_Value,
+        --    Numeric_Value,
+        --    Unit,
+        --    Judgment_CD,
+        --    Defect_CD,
+        --    Measured_By,
+        --    Created_By
+        --)
+        --SELECT
+        --    @Execution_ID,
+        --    Measurements.Inspection_Item_ID,
+        --    Measurements.Raw_Value,
+        --    Measurements.Numeric_Value,
+        --    Measurements.Unit,
+        --    Measurements.Judgment_CD,
+        --    Measurements.Defect_CD,
+        --    @P_User_ID,
+        --    @P_User_ID
+        --  FROM OPENJSON(@JsonInput, '$.Measurements')
+        --  WITH (
+        --      Inspection_Item_ID VARCHAR(10) '$.Inspection_Item_ID',
+        --      Raw_Value NVARCHAR(256) '$.Raw_Value',
+        --      Numeric_Value DECIMAL(19,6) '$.Numeric_Value',
+        --      Unit NVARCHAR(20) '$.Unit',
+        --      Judgment_CD VARCHAR(5) '$.Judgment_CD',
+        --      Defect_CD VARCHAR(10) '$.Defect_CD'
+        --  ) AS Measurements
+        -- WHERE Measurements.Inspection_Item_ID IS NOT NULL
+        --   AND Measurements.Raw_Value IS NOT NULL;
 
-        INSERT INTO dbo.TB_AUDIT_HISTORY (
-            Request_ID,
-            User_ID,
-            Action_CD,
-            Entity_Type,
-            Entity_ID,
-            After_JSON
-        )
-        VALUES (
-            @Request_ID, @P_User_ID,
-            'CREATE',
-            'PROCESS_EXECUTION',
-            CONVERT(NVARCHAR(200), @Execution_ID),
-            @JsonInput
-        );
+        --INSERT INTO dbo.TB_AUDIT_HISTORY (
+        --    Request_ID,
+        --    User_ID,
+        --    Action_CD,
+        --    Entity_Type,
+        --    Entity_ID,
+        --    After_JSON
+        --)
+        --VALUES (
+        --    @Request_ID, @P_User_ID,
+        --    'CREATE',
+        --    'PROCESS_EXECUTION',
+        --    CONVERT(NVARCHAR(200), @Execution_ID),
+        --    @JsonInput
+        --);
 
         COMMIT TRANSACTION;
         SELECT 'OK' AS RESULT, @P_Product_ID AS Product_ID,
@@ -3705,57 +3810,44 @@ BEGIN
          WHERE WO.WO_NO = @TargetWO AND WO.Use_YN = 'Y'
          GROUP BY WO.Plan_QTY, WO.Status_CD;
 
-        -- Result Set 2: 공정별 양품/불량 현황 (임시테이블 없이 직접 집계)
-        WITH TARGET_PRODUCTS AS (
-            SELECT Product_ID FROM dbo.TB_PRODUCT_MASTER WHERE WO_NO = @TargetWO AND Use_YN = 'Y'
-        ),
-        PROC_COUNTS AS (
-            SELECT Process_ID, Result_CD FROM dbo.TB_RESISTANCE_TEST  H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_OIL_INJECTION    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_THERMAL_STICKING H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_MOLD_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_COIL_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_BALANCING        H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_SOLDER_AOI       H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_EOL_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_NVH_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PIN_BENT_TEST    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PACKING          H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y'
+        -- Result Set 2: 공정별 누적 통과 양품/해당 공정 불량
+        ;WITH SCOPED_PRODUCTS AS (
+            SELECT PM.Result_CD, CP.Sequence_NO AS Current_Sequence_NO
+              FROM dbo.TB_PRODUCT_MASTER PM
+              JOIN dbo.TB_PROCESS CP
+                ON PM.Process_ID IN (CP.Process_CD, CP.Process_ID)
+             WHERE PM.WO_NO = @TargetWO
+               AND PM.Use_YN = 'Y'
         )
         SELECT  P.Process_CD,
                 P.Process_NM,
-                ISNULL(SUM(CASE WHEN C.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,
-                ISNULL(SUM(CASE WHEN C.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt
+                ISNULL(SUM(CASE
+                    WHEN SP.Current_Sequence_NO > P.Sequence_NO
+                      OR (SP.Current_Sequence_NO = P.Sequence_NO AND SP.Result_CD = 'OK')
+                    THEN 1 ELSE 0
+                END), 0) AS OK_Cnt,
+                ISNULL(SUM(CASE
+                    WHEN SP.Current_Sequence_NO = P.Sequence_NO AND SP.Result_CD = 'NG'
+                    THEN 1 ELSE 0
+                END), 0) AS NG_Cnt
           FROM  dbo.TB_PROCESS P
-          LEFT JOIN PROC_COUNTS C ON (C.Process_ID = P.Process_CD OR C.Process_ID = P.Process_ID)
+          LEFT JOIN SCOPED_PRODUCTS SP ON 1 = 1
          WHERE  P.Use_YN = 'Y'
          GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
          ORDER BY P.Sequence_NO ASC;
 
         -- Result Set 3: 불량 유형별 점유율 Top 5 (불량 건만 필터링하여 초고속 집계)
-        WITH TARGET_PRODUCTS AS (
-            SELECT Product_ID FROM dbo.TB_PRODUCT_MASTER WHERE WO_NO = @TargetWO AND Use_YN = 'Y'
-        ),
-        NG_LIST AS (
-            SELECT Error_CD FROM dbo.TB_RESISTANCE_TEST  H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_OIL_INJECTION    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_THERMAL_STICKING H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_MOLD_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_COIL_SOLDERING   H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_BALANCING        H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_SOLDER_AOI       H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_EOL_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_NVH_TEST         H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_PIN_BENT_TEST    H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-            UNION ALL SELECT Error_CD FROM dbo.TB_PACKING          H INNER JOIN TARGET_PRODUCTS T ON H.Product_ID = T.Product_ID WHERE H.Use_YN = 'Y' AND H.Result_CD = 'NG' AND ISNULL(H.Error_CD, '') <> ''
-        )
         SELECT TOP 5
-                N.Error_CD,
-                ISNULL(DC.Defect_NM, N.Error_CD) AS Defect_NM,
-                COUNT(*)                         AS Defect_Cnt
-          FROM NG_LIST N
-          LEFT JOIN dbo.TB_DEFECT_CODE DC ON N.Error_CD = DC.Defect_CD
-         GROUP BY N.Error_CD, DC.Defect_NM
+                PM.Error_CD,
+                ISNULL(DC.Defect_NM, PM.Error_CD) AS Defect_NM,
+                COUNT(*)                          AS Defect_Cnt
+          FROM dbo.TB_PRODUCT_MASTER PM
+          LEFT JOIN dbo.TB_DEFECT_CODE DC ON PM.Error_CD = DC.Defect_CD
+         WHERE PM.WO_NO = @TargetWO
+           AND PM.Use_YN = 'Y'
+           AND PM.Result_CD = 'NG'
+           AND ISNULL(PM.Error_CD, '') <> ''
+         GROUP BY PM.Error_CD, DC.Defect_NM
          ORDER BY Defect_Cnt DESC;
     END
     -- Case B: 전체 현황 조회 (@P_WO_NO IS NULL)
@@ -3781,51 +3873,54 @@ BEGIN
           AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
           AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE) AND CAST(WO.End_Plan_DT AS DATE);
 
-        -- Result Set 2: 공정별 양품/불량 현황
-        WITH PROC_COUNTS AS (
-            SELECT Process_ID, Result_CD FROM dbo.TB_RESISTANCE_TEST  WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_OIL_INJECTION    WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_THERMAL_STICKING WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_MOLD_SOLDERING   WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_COIL_SOLDERING   WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_BALANCING        WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_SOLDER_AOI       WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_EOL_TEST         WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_NVH_TEST         WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PIN_BENT_TEST    WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-            UNION ALL SELECT Process_ID, Result_CD FROM dbo.TB_PACKING          WHERE Use_YN = 'Y' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
+        -- Result Set 2: 공정별 누적 통과 양품/해당 공정 불량
+        ;WITH SCOPED_PRODUCTS AS (
+            SELECT PM.Result_CD, CP.Sequence_NO AS Current_Sequence_NO
+              FROM dbo.TB_PRODUCT_MASTER PM
+              JOIN dbo.TB_PROCESS CP
+                ON PM.Process_ID IN (CP.Process_CD, CP.Process_ID)
+              JOIN dbo.TB_WORK_ORDER WO
+                ON WO.WO_NO = PM.WO_NO
+               AND WO.Use_YN = 'Y'
+               AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
+               AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE)
+                                    AND CAST(WO.End_Plan_DT AS DATE)
+             WHERE PM.Use_YN = 'Y'
         )
         SELECT  P.Process_CD,
                 P.Process_NM,
-                ISNULL(SUM(CASE WHEN C.Result_CD = 'OK' THEN 1 ELSE 0 END), 0) AS OK_Cnt,
-                ISNULL(SUM(CASE WHEN C.Result_CD = 'NG' THEN 1 ELSE 0 END), 0) AS NG_Cnt
+                ISNULL(SUM(CASE
+                    WHEN SP.Current_Sequence_NO > P.Sequence_NO
+                      OR (SP.Current_Sequence_NO = P.Sequence_NO AND SP.Result_CD = 'OK')
+                    THEN 1 ELSE 0
+                END), 0) AS OK_Cnt,
+                ISNULL(SUM(CASE
+                    WHEN SP.Current_Sequence_NO = P.Sequence_NO AND SP.Result_CD = 'NG'
+                    THEN 1 ELSE 0
+                END), 0) AS NG_Cnt
           FROM  dbo.TB_PROCESS P
-         LEFT JOIN PROC_COUNTS C ON (C.Process_ID = P.Process_CD OR C.Process_ID = P.Process_ID)
+          LEFT JOIN SCOPED_PRODUCTS SP ON 1 = 1
          WHERE P.Use_YN = 'Y'
          GROUP BY P.Process_CD, P.Process_NM, P.Sequence_NO
          ORDER BY P.Sequence_NO ASC;
 
         -- Result Set 3: 불량 유형별 점유율 Top 5
-        WITH NG_LIST AS (
-        SELECT Error_CD FROM dbo.TB_RESISTANCE_TEST  WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_OIL_INJECTION    WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_THERMAL_STICKING WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_MOLD_SOLDERING   WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_COIL_SOLDERING   WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_BALANCING        WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_SOLDER_AOI       WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_EOL_TEST         WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_NVH_TEST         WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_PIN_BENT_TEST    WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        UNION ALL SELECT Error_CD FROM dbo.TB_PACKING          WHERE Use_YN = 'Y' AND Result_CD = 'NG' AND ISNULL(Error_CD, '') <> '' AND CAST(ISNULL(Modified_DT, Created_DT) AS DATE) = @P_Base_Date
-        )
         SELECT  TOP 5
-                N.Error_CD,
-                ISNULL(DC.Defect_NM, N.Error_CD) AS Defect_NM,
-                COUNT(*)                         AS Defect_Cnt
-          FROM  NG_LIST N
-          LEFT JOIN dbo.TB_DEFECT_CODE DC ON N.Error_CD = DC.Defect_CD
-         GROUP BY N.Error_CD, DC.Defect_NM
+                PM.Error_CD,
+                ISNULL(DC.Defect_NM, PM.Error_CD) AS Defect_NM,
+                COUNT(*)                          AS Defect_Cnt
+          FROM dbo.TB_PRODUCT_MASTER PM
+          JOIN dbo.TB_WORK_ORDER WO
+            ON WO.WO_NO = PM.WO_NO
+           AND WO.Use_YN = 'Y'
+           AND WO.Status_CD IN ('CFM', 'PRD', 'CC')
+           AND @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE)
+                                AND CAST(WO.End_Plan_DT AS DATE)
+          LEFT JOIN dbo.TB_DEFECT_CODE DC ON PM.Error_CD = DC.Defect_CD
+         WHERE PM.Use_YN = 'Y'
+           AND PM.Result_CD = 'NG'
+           AND ISNULL(PM.Error_CD, '') <> ''
+         GROUP BY PM.Error_CD, DC.Defect_NM
          ORDER BY Defect_Cnt DESC;
     END
 
@@ -3836,6 +3931,7 @@ BEGIN
             WO.Plan_QTY                                                     AS Plan_QTY,
             ISNULL(PM.Good_QTY, 0)                                          AS Good_QTY,
             ISNULL(PM.Defect_QTY, 0)                                        AS Defect_QTY,
+            ISNULL(PM.WIP_QTY, 0)                                           AS WIP_QTY,
             WO.Status_CD                                                    AS Status_CD,
             ISNULL(C_STA.Name, WO.Status_CD)                                AS Status_NM,
             CONVERT(VARCHAR(10), WO.End_Plan_DT, 120)                       AS End_Plan_DT
@@ -3845,13 +3941,16 @@ BEGIN
       LEFT JOIN (
         SELECT  WO_NO,
                 SUM(CASE WHEN Result_CD = 'OK' THEN 1 ELSE 0 END) AS Good_QTY,
-                SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY
+                SUM(CASE WHEN Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY,
+                SUM(CASE WHEN ISNULL(Result_CD, '') = '' THEN 1 ELSE 0 END) AS WIP_QTY
           FROM  dbo.TB_PRODUCT_MASTER
          WHERE  Use_YN = 'Y'
          GROUP BY WO_NO
         ) PM ON WO.WO_NO = PM.WO_NO
      WHERE  WO.Use_YN = 'Y'
        AND  WO.Status_CD IN ('PRD', 'CFM', 'CC')
+       AND  @P_Base_Date BETWEEN CAST(WO.Start_Plan_DT AS DATE)
+                             AND CAST(WO.End_Plan_DT AS DATE)
      ORDER BY
         CASE WO.Status_CD WHEN 'PRD' THEN 1 WHEN 'CFM' THEN 2 ELSE 3 END ASC,
         WO.End_Plan_DT ASC,
