@@ -460,6 +460,8 @@ CREATE TABLE dbo.TB_NONCONFORMANCE (
 GO
 
 -- 작업지시 마스터
+IF OBJECT_ID('dbo.TB_DOWNTIME', 'U') IS NOT NULL DROP TABLE dbo.TB_DOWNTIME;
+GO
 IF OBJECT_ID('dbo.TB_WORK_ORDER', 'U') IS NOT NULL DROP TABLE dbo.TB_WORK_ORDER;
 GO
 CREATE TABLE dbo.TB_WORK_ORDER (
@@ -468,8 +470,10 @@ CREATE TABLE dbo.TB_WORK_ORDER (
     Source_Type_CD      VARCHAR(10)     NOT NULL,   -- 등록 유형 (REG001)
     Ext_Order_NO        VARCHAR(20)     NOT NULL,   -- 외부 주문번호
     Plan_QTY            INT             NOT NULL,   -- 생산 계획 수량
+    Shift_Type_CD       VARCHAR(10)     NOT NULL CONSTRAINT DF_TB_WORK_ORDER_Shift_Type_CD DEFAULT 'DAY', -- 작업구분 (DAY, NIGHT, ALL)
     Start_Plan_DT       DATETIME2(0)    NOT NULL,   -- 계획 시작일
     End_Plan_DT         DATETIME2(0)    NOT NULL,   -- 계획 종료일
+    Plan_Time           INT             NOT NULL CONSTRAINT DF_TB_WORK_ORDER_Plan_Time DEFAULT 0, -- 총 계획 생산시간(분)
     Approve_DT          DATETIME2(0)    NULL,       -- 승인일 (확정/취소)
     Release_DT          DATETIME2(0)    NULL,       -- 생산 완료일
     Status_CD           VARCHAR(10)     NOT NULL,   -- 생산 상태 (STA001)
@@ -484,6 +488,22 @@ CREATE TABLE dbo.TB_WORK_ORDER (
     Description         VARCHAR(50)     NULL,       -- 설명
     CONSTRAINT PK_TB_WORK_ORDER PRIMARY KEY CLUSTERED (WO_NO)
 );
+GO
+
+IF COL_LENGTH('dbo.TB_WORK_ORDER', 'Shift_Type_CD') IS NULL
+BEGIN
+    ALTER TABLE dbo.TB_WORK_ORDER
+        ADD Shift_Type_CD VARCHAR(10) NOT NULL
+            CONSTRAINT DF_TB_WORK_ORDER_Shift_Type_CD_MIG DEFAULT 'DAY';
+END;
+GO
+
+IF COL_LENGTH('dbo.TB_WORK_ORDER', 'Plan_Time') IS NULL
+BEGIN
+    ALTER TABLE dbo.TB_WORK_ORDER
+        ADD Plan_Time INT NOT NULL
+            CONSTRAINT DF_TB_WORK_ORDER_Plan_Time_MIG DEFAULT 0;
+END;
 GO
 
 -- LOT 마스터
@@ -538,7 +558,8 @@ IF OBJECT_ID('dbo.TB_DOWNTIME_PLAN', 'U') IS NOT NULL DROP TABLE dbo.TB_DOWNTIME
 GO
 CREATE TABLE dbo.TB_DOWNTIME_PLAN (
     Downtime_Plan_ID    VARCHAR(10)     NOT NULL,   -- 비가동 계획 ID
-    Equipment_ID        VARCHAR(10)     NOT NULL,   -- 설비 ID
+    Line_NO             VARCHAR(10)     NOT NULL,   -- 대상 라인
+    Equipment_ID        VARCHAR(20)     NULL,       -- 대상 설비(선택)
     Downtime_Type_CD    VARCHAR(10)     NOT NULL,   -- 비가동 유형 (DTT001)
     Period_Type_CD      VARCHAR(10)     NOT NULL,   -- 주기 유형 (DTT002)
     Start_Plan_DT       DATETIME2(0)    NOT NULL,   -- 계획 시작일
@@ -555,13 +576,12 @@ CREATE TABLE dbo.TB_DOWNTIME_PLAN (
 GO
 
 -- 비가동 이력
-IF OBJECT_ID('dbo.TB_DOWNTIME', 'U') IS NOT NULL DROP TABLE dbo.TB_DOWNTIME;
-GO
 CREATE TABLE dbo.TB_DOWNTIME (
     Downtime_ID         VARCHAR(10)     NOT NULL,   -- 비가동 ID
-    WO_NO               VARCHAR(20)     NOT NULL,   -- 작업지시 번호
-    Equipment_ID        VARCHAR(10)     NOT NULL,   -- 설비 ID
-    Lot_NO              VARCHAR(20)     NOT NULL,   -- LOT 번호
+    WO_NO               VARCHAR(20)     NULL,       -- 작업지시 번호
+    Line_NO             VARCHAR(10)     NOT NULL,   -- 대상 라인
+    Equipment_ID        VARCHAR(20)     NULL,       -- 대상 설비(선택)
+    Lot_NO              VARCHAR(20)     NULL,       -- LOT 번호
     Downtime_Plan_YN    CHAR(1)         NOT NULL,   -- 비가동 계획 여부 (Y, N)
     Downtime_Type_CD    VARCHAR(10)     NOT NULL,   -- 비가동 유형 (DTT001)
     Period_Type_CD      VARCHAR(10)     NOT NULL,   -- 주기 유형 (DTT002)
@@ -575,7 +595,9 @@ CREATE TABLE dbo.TB_DOWNTIME (
     Modified_By         VARCHAR(10)     NULL,       -- 수정인
     Modified_DT         DATETIME2(0)    NULL,       -- 수정일자
     Description         VARCHAR(50)     NULL,       -- 설명
-    CONSTRAINT PK_TB_DOWNTIME PRIMARY KEY CLUSTERED (Downtime_ID)
+    CONSTRAINT PK_TB_DOWNTIME PRIMARY KEY CLUSTERED (Downtime_ID),
+    CONSTRAINT FK_TB_DOWNTIME_WORK_ORDER FOREIGN KEY (WO_NO)
+        REFERENCES dbo.TB_WORK_ORDER (WO_NO)
 );
 GO
 
@@ -584,7 +606,8 @@ IF OBJECT_ID('dbo.TB_MAINTENANCE_HISTORY', 'U') IS NOT NULL DROP TABLE dbo.TB_MA
 GO
 CREATE TABLE dbo.TB_MAINTENANCE_HISTORY (
     Maintenace_ID       VARCHAR(10)     NOT NULL,   -- 유지보수 ID
-    Equipment_ID        VARCHAR(10)     NOT NULL,   -- 설비 ID
+    Line_NO             VARCHAR(10)     NOT NULL,   -- 대상 라인
+    Equipment_ID        VARCHAR(20)     NULL,       -- 대상 설비(선택)
     Downtime_ID         VARCHAR(10)     NOT NULL,   -- 비가동 ID
     Maintenace_Type_CD  VARCHAR(10)     NOT NULL,   -- 유지보수 종류
     Symptom             VARCHAR(50)     NOT NULL,   -- 증상

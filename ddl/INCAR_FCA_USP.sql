@@ -49,6 +49,1573 @@ BEGIN
 END;
 GO
 
+-------------------------------------------------------------------------------
+-- 비가동 계획 조회
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_DOWNTIME_PLAN', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_GET_DOWNTIME_PLAN;
+GO
+CREATE PROCEDURE dbo.USP_GET_DOWNTIME_PLAN
+    @P_Line_NO VARCHAR(10) = '',
+    @P_Equipment_ID VARCHAR(20) = '',
+    @P_Use_YN CHAR(1) = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT  DP.Downtime_Plan_ID,
+            DP.Equipment_ID,
+            E.Equipment_CD,
+            E.Equipment_NM,
+            E.Process_CD,
+            DP.Downtime_Type_CD,
+            ISNULL(C_DT.Name, DP.Downtime_Type_CD) AS Downtime_Type_NM,
+            DP.Period_Type_CD,
+            ISNULL(C_PD.Name, DP.Period_Type_CD) AS Period_Type_NM,
+            CONVERT(VARCHAR(19), DP.Start_Plan_DT, 120) AS Start_Plan_DT,
+            CONVERT(VARCHAR(19), DP.End_Plan_DT, 120) AS End_Plan_DT,
+            DP.Auto_Generater_YN,
+            DP.Use_YN,
+            DP.Description
+      FROM dbo.TB_DOWNTIME_PLAN DP
+      LEFT JOIN dbo.TB_EQUIPMENT E ON E.Equipment_ID = DP.Equipment_ID
+      LEFT JOIN dbo.TB_COMM_CODE C_DT
+        ON C_DT.Group_CD = 'DTT001' AND C_DT.Code = DP.Downtime_Type_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_PD
+        ON C_PD.Group_CD = 'DTT002' AND C_PD.Code = DP.Period_Type_CD
+     WHERE (ISNULL(@P_Line_NO, '') = '' OR DP.Line_NO = @P_Line_NO)
+       AND (ISNULL(@P_Equipment_ID, '') = '' OR DP.Equipment_ID = @P_Equipment_ID)
+       AND (ISNULL(@P_Use_YN, '') = '' OR DP.Use_YN = @P_Use_YN)
+     ORDER BY DP.Start_Plan_DT, DP.Equipment_ID, DP.Downtime_Plan_ID;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 비가동 계획 등록/수정
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_DOWNTIME_PLAN', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_SET_DOWNTIME_PLAN;
+GO
+CREATE PROCEDURE dbo.USP_SET_DOWNTIME_PLAN
+    @P_Downtime_Plan_ID VARCHAR(10),
+    @P_Line_NO VARCHAR(10),
+    @P_Equipment_ID VARCHAR(20) = NULL,
+    @P_Downtime_Type_CD VARCHAR(10),
+    @P_Period_Type_CD VARCHAR(10),
+    @P_Start_Plan_DT DATETIME2(0),
+    @P_End_Plan_DT DATETIME2(0),
+    @P_Auto_Generater_YN CHAR(1),
+    @P_Use_YN CHAR(1),
+    @P_Description VARCHAR(50),
+    @P_Login_ID VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @P_End_Plan_DT <= @P_Start_Plan_DT
+    BEGIN
+        SELECT 'NG' AS RESULT, N'비가동 종료 시각은 시작 시각보다 늦어야 합니다.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    IF NOT EXISTS (
+        SELECT 1
+          FROM dbo.TB_LINE
+         WHERE Line_ID = @P_Line_NO
+           AND Use_YN = 'Y'
+    )
+    BEGIN
+        SELECT 'NG' AS RESULT, N'사용 가능한 라인을 선택해 주세요.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    IF @P_Equipment_ID IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+          FROM dbo.TB_EQUIPMENT
+         WHERE Equipment_ID = @P_Equipment_ID
+           AND Line_ID = @P_Line_NO
+           AND Use_YN = 'Y'
+    )
+    BEGIN
+        SELECT 'NG' AS RESULT, N'선택한 설비가 대상 라인에 속하지 않습니다.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    IF NOT EXISTS (
+        SELECT 1
+          FROM dbo.TB_COMM_CODE
+         WHERE Group_CD = 'DTT001'
+           AND Code = @P_Downtime_Type_CD
+           AND Use_YN = 'Y'
+    )
+    BEGIN
+        SELECT 'NG' AS RESULT, N'사용 가능한 비가동 유형을 선택해 주세요.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    IF NOT EXISTS (
+        SELECT 1
+          FROM dbo.TB_COMM_CODE
+         WHERE Group_CD = 'DTT002'
+           AND Code = @P_Period_Type_CD
+           AND Use_YN = 'Y'
+    )
+    BEGIN
+        SELECT 'NG' AS RESULT, N'사용 가능한 비가동 주기를 선택해 주세요.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    MERGE INTO dbo.TB_DOWNTIME_PLAN WITH (HOLDLOCK) AS T
+    USING (SELECT @P_Downtime_Plan_ID AS Downtime_Plan_ID) AS S
+    ON T.Downtime_Plan_ID = S.Downtime_Plan_ID
+    WHEN MATCHED THEN
+        UPDATE SET
+            Line_NO = @P_Line_NO,
+            Equipment_ID = @P_Equipment_ID,
+            Downtime_Type_CD = @P_Downtime_Type_CD,
+            Period_Type_CD = @P_Period_Type_CD,
+            Start_Plan_DT = @P_Start_Plan_DT,
+            End_Plan_DT = @P_End_Plan_DT,
+            Auto_Generater_YN = @P_Auto_Generater_YN,
+            Use_YN = @P_Use_YN,
+            Description = @P_Description,
+            Modified_By = @P_Login_ID,
+            Modified_DT = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN
+        INSERT (
+            Downtime_Plan_ID, Line_NO, Equipment_ID, Downtime_Type_CD, Period_Type_CD,
+            Start_Plan_DT, End_Plan_DT, Auto_Generater_YN,
+            Use_YN, Description, Created_By, Created_DT
+        )
+        VALUES (
+            @P_Downtime_Plan_ID, @P_Line_NO, @P_Equipment_ID, @P_Downtime_Type_CD,
+            @P_Period_Type_CD, @P_Start_Plan_DT, @P_End_Plan_DT,
+            @P_Auto_Generater_YN, @P_Use_YN, @P_Description,
+            @P_Login_ID, SYSUTCDATETIME()
+        );
+
+    SELECT 'OK' AS RESULT, @P_Downtime_Plan_ID AS Downtime_Plan_ID,
+           N'비가동 계획이 저장되었습니다.' AS Message;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업지시 확정 시 비가동 계획 전개
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_EXPAND_WORK_ORDER_DOWNTIME', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_EXPAND_WORK_ORDER_DOWNTIME;
+GO
+CREATE PROCEDURE dbo.USP_EXPAND_WORK_ORDER_DOWNTIME
+    @P_WO_NO VARCHAR(20),
+    @P_Route_ID VARCHAR(20),
+    @P_Login_ID VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Start_Plan_DT DATETIME2(0);
+    DECLARE @End_Plan_DT DATETIME2(0);
+    DECLARE @Shift_Type_CD VARCHAR(10);
+    DECLARE @Plan_Time INT;
+    DECLARE @Next_No INT;
+    DECLARE @DateKey CHAR(6) = CONVERT(CHAR(6), SYSUTCDATETIME(), 12);
+
+    SELECT @Start_Plan_DT = WO.Start_Plan_DT,
+           @End_Plan_DT = WO.End_Plan_DT,
+           @Shift_Type_CD = WO.Shift_Type_CD,
+           @Plan_Time = WO.Plan_Time
+      FROM dbo.TB_WORK_ORDER WO
+     WHERE WO.WO_NO = @P_WO_NO;
+
+    SELECT @Next_No = ISNULL(MAX(TRY_CONVERT(INT, RIGHT(Downtime_ID, 3))), 0)
+      FROM dbo.TB_DOWNTIME
+     WHERE Downtime_ID LIKE 'D' + @DateKey + '%';
+
+    ;WITH NumberSeed AS (
+        SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS Number_NO
+          FROM (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) A(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) B(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) C(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) D(N)
+    ),
+    PlanScope AS (
+        SELECT DISTINCT
+                DP.Downtime_Plan_ID,
+                DP.Line_NO,
+                DP.Equipment_ID,
+                DP.Downtime_Type_CD,
+                DP.Period_Type_CD,
+                DP.Start_Plan_DT,
+                DP.End_Plan_DT,
+                DP.Description
+          FROM dbo.TB_DOWNTIME_PLAN DP
+          LEFT JOIN dbo.TB_EQUIPMENT E
+            ON E.Equipment_ID = DP.Equipment_ID
+           AND E.Use_YN = 'Y'
+          JOIN dbo.TB_PROCESS_ROUTE_DETAIL RD
+            ON RD.Route_ID = @P_Route_ID
+           AND RD.Use_YN = 'Y'
+           AND RD.Line_NO = DP.Line_NO
+           AND (DP.Equipment_ID IS NULL OR RD.Process_CD = E.Process_CD)
+         WHERE DP.Use_YN = 'Y'
+           AND DP.Auto_Generater_YN = 'Y'
+    ),
+    Occurrence AS (
+        SELECT  PS.Downtime_Plan_ID,
+                PS.Line_NO,
+                PS.Equipment_ID,
+                PS.Downtime_Type_CD,
+                PS.Period_Type_CD,
+                CASE PS.Period_Type_CD
+                    WHEN 'DAILY' THEN DATEADD(DAY, N.Number_NO, PS.Start_Plan_DT)
+                    WHEN 'WEEKLY' THEN DATEADD(WEEK, N.Number_NO, PS.Start_Plan_DT)
+                    WHEN 'MONTHLY' THEN DATEADD(MONTH, N.Number_NO, PS.Start_Plan_DT)
+                    ELSE PS.Start_Plan_DT
+                END AS Occurrence_Start_DT,
+                DATEDIFF(
+                    MINUTE, PS.Start_Plan_DT, PS.End_Plan_DT
+                ) AS Duration_Min,
+                PS.Description
+          FROM PlanScope PS
+          CROSS JOIN NumberSeed N
+         WHERE PS.Period_Type_CD <> 'IRREGULAR'
+            OR N.Number_NO = 0
+    ),
+    ProductionWindow AS (
+        SELECT  DATEADD(
+                    HOUR,
+                    CASE @Shift_Type_CD WHEN 'NIGHT' THEN 21 ELSE 9 END,
+                    DATEADD(
+                        DAY,
+                        N.Number_NO,
+                        CONVERT(DATETIME2(0), CONVERT(DATE, @Start_Plan_DT))
+                    )
+                ) AS Window_Start_DT,
+                CASE @Shift_Type_CD
+                    WHEN 'DAY' THEN DATEADD(
+                        HOUR, 18,
+                        DATEADD(
+                            DAY, N.Number_NO,
+                            CONVERT(DATETIME2(0), CONVERT(DATE, @Start_Plan_DT))
+                        )
+                    )
+                    WHEN 'NIGHT' THEN DATEADD(
+                        HOUR, 7,
+                        DATEADD(
+                            DAY, N.Number_NO + 1,
+                            CONVERT(DATETIME2(0), CONVERT(DATE, @Start_Plan_DT))
+                        )
+                    )
+                    ELSE DATEADD(
+                        HOUR, 9,
+                        DATEADD(
+                            DAY, N.Number_NO + 1,
+                            CONVERT(DATETIME2(0), CONVERT(DATE, @Start_Plan_DT))
+                        )
+                    )
+                END AS Window_End_DT
+          FROM NumberSeed N
+         WHERE N.Number_NO <
+            CEILING(
+                CONVERT(DECIMAL(19, 4), @Plan_Time)
+                / CASE @Shift_Type_CD
+                    WHEN 'DAY' THEN 540
+                    WHEN 'NIGHT' THEN 600
+                    ELSE 1440
+                  END
+            )
+    ),
+    ClippedOccurrence AS (
+        SELECT  O.*,
+                CASE
+                    WHEN O.Occurrence_Start_DT < PW.Window_Start_DT
+                    THEN PW.Window_Start_DT
+                    ELSE O.Occurrence_Start_DT
+                END AS Start_DT,
+                CASE
+                    WHEN DATEADD(MINUTE, O.Duration_Min, O.Occurrence_Start_DT)
+                         > PW.Window_End_DT
+                    THEN PW.Window_End_DT
+                    ELSE DATEADD(MINUTE, O.Duration_Min, O.Occurrence_Start_DT)
+                END AS End_DT
+          FROM Occurrence O
+          JOIN ProductionWindow PW
+            ON O.Occurrence_Start_DT < PW.Window_End_DT
+           AND DATEADD(MINUTE, O.Duration_Min, O.Occurrence_Start_DT)
+               > PW.Window_Start_DT
+         WHERE O.Occurrence_Start_DT < @End_Plan_DT
+           AND DATEADD(MINUTE, O.Duration_Min, O.Occurrence_Start_DT)
+               > @Start_Plan_DT
+    ),
+    NumberedPlan AS (
+        SELECT *,
+               ROW_NUMBER() OVER (
+                   ORDER BY Start_DT, Equipment_ID, Downtime_Type_CD
+               ) AS Row_NO
+          FROM ClippedOccurrence CO
+         WHERE NOT EXISTS (
+            SELECT 1
+              FROM dbo.TB_DOWNTIME D
+             WHERE D.WO_NO = @P_WO_NO
+               AND D.Downtime_Plan_YN = 'Y'
+               AND D.Line_NO = CO.Line_NO
+               AND D.Downtime_Type_CD = CO.Downtime_Type_CD
+               AND D.Period_Type_CD = CO.Period_Type_CD
+               AND ISNULL(D.Equipment_ID, '') = ISNULL(CO.Equipment_ID, '')
+               AND D.Start_Plan_DT = CO.Start_DT
+               AND D.End_Plan_DT = CO.End_DT
+               AND D.Use_YN = 'Y'
+         )
+    )
+    INSERT INTO dbo.TB_DOWNTIME (
+        Downtime_ID, WO_NO, Line_NO, Equipment_ID, Lot_NO,
+        Downtime_Plan_YN, Downtime_Type_CD, Period_Type_CD,
+        Start_Plan_DT, End_Plan_DT, Downtime_Min, Is_Auto_Generated,
+        Use_YN, Description, Created_By, Created_DT
+    )
+    SELECT  'D' + @DateKey + RIGHT(
+                '000' + CONVERT(VARCHAR(3), @Next_No + Row_NO), 3
+            ),
+            @P_WO_NO, Line_NO, Equipment_ID, NULL,
+            'Y', Downtime_Type_CD, Period_Type_CD,
+            Start_DT, End_DT, DATEDIFF(MINUTE, Start_DT, End_DT), 'Y',
+            'Y', Description, @P_Login_ID, SYSUTCDATETIME()
+      FROM NumberedPlan;
+
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업지시 계획 비가동 수정
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_WORK_ORDER_PLANNED_DOWNTIME', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_SET_WORK_ORDER_PLANNED_DOWNTIME;
+GO
+CREATE PROCEDURE dbo.USP_SET_WORK_ORDER_PLANNED_DOWNTIME
+    @P_Downtime_ID VARCHAR(10),
+    @P_WO_NO VARCHAR(20),
+    @P_Line_NO VARCHAR(10),
+    @P_Equipment_ID VARCHAR(20) = NULL,
+    @P_Downtime_Type_CD VARCHAR(10),
+    @P_Period_Type_CD VARCHAR(10),
+    @P_Start_DT DATETIME2(0),
+    @P_End_DT DATETIME2(0),
+    @P_Description VARCHAR(50) = NULL,
+    @P_Login_ID VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRY
+        IF @P_End_DT <= @P_Start_DT
+        BEGIN
+            SELECT 'NG' AS RESULT, N'비가동 종료 시각은 시작 시각보다 늦어야 합니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF NOT EXISTS (
+            SELECT 1
+              FROM dbo.TB_WORK_ORDER WO
+             WHERE WO.WO_NO = @P_WO_NO
+               AND WO.Use_YN = 'Y'
+               AND @P_Start_DT >= WO.Start_Plan_DT
+               AND @P_End_DT <= WO.End_Plan_DT
+        )
+        BEGIN
+            SELECT 'NG' AS RESULT, N'비가동 시간이 작업지시 계획 기간을 벗어났습니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF @P_Equipment_ID IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM dbo.TB_EQUIPMENT
+             WHERE Equipment_ID = @P_Equipment_ID
+               AND Line_ID = @P_Line_NO
+               AND Use_YN = 'Y'
+        )
+        BEGIN
+            SELECT 'NG' AS RESULT, N'선택한 설비가 대상 라인에 속하지 않습니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        UPDATE dbo.TB_DOWNTIME
+           SET Line_NO = @P_Line_NO,
+               Equipment_ID = @P_Equipment_ID,
+               Downtime_Type_CD = @P_Downtime_Type_CD,
+               Period_Type_CD = @P_Period_Type_CD,
+               Start_Plan_DT = @P_Start_DT,
+               End_Plan_DT = @P_End_DT,
+               Downtime_Min = DATEDIFF(MINUTE, @P_Start_DT, @P_End_DT),
+               Description = @P_Description,
+               Modified_By = @P_Login_ID,
+               Modified_DT = SYSUTCDATETIME()
+         WHERE Downtime_ID = @P_Downtime_ID
+           AND WO_NO = @P_WO_NO
+           AND Downtime_Plan_YN = 'Y'
+           AND Use_YN = 'Y';
+
+        IF @@ROWCOUNT = 0
+        BEGIN
+            SELECT 'NG' AS RESULT, N'수정할 계획 비가동 이력이 없습니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        SELECT 'OK' AS RESULT, @P_Downtime_ID AS Downtime_ID,
+               N'계획 비가동이 수정되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        THROW;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 라인 비계획 비가동 및 유지보수 이력 동시 등록
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_LINE_DOWNTIME', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_SET_LINE_DOWNTIME;
+GO
+CREATE PROCEDURE dbo.USP_SET_LINE_DOWNTIME
+    @P_Line_NO VARCHAR(10),
+    @P_Equipment_ID VARCHAR(20) = NULL,
+    @P_Downtime_Type_CD VARCHAR(10),
+    @P_Maintenance_Type_CD VARCHAR(10),
+    @P_Start_DT DATETIME2(0),
+    @P_End_DT DATETIME2(0),
+    @P_Symptom VARCHAR(50),
+    @P_Cause VARCHAR(100),
+    @P_Action VARCHAR(100),
+    @P_Description VARCHAR(50) = '',
+    @P_Login_ID VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @P_End_DT <= @P_Start_DT
+            THROW 51020, N'비가동 종료 시각은 시작 시각보다 늦어야 합니다.', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM dbo.TB_LINE
+             WHERE Line_ID = @P_Line_NO AND Use_YN = 'Y'
+        )
+            THROW 51021, N'사용 가능한 라인을 선택해 주세요.', 1;
+
+        IF @P_Equipment_ID IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM dbo.TB_EQUIPMENT
+             WHERE Equipment_ID = @P_Equipment_ID
+               AND Line_ID = @P_Line_NO
+               AND Use_YN = 'Y'
+        )
+            THROW 51022, N'선택한 설비가 대상 라인에 속하지 않습니다.', 1;
+
+        IF EXISTS (
+            SELECT 1
+              FROM dbo.TB_DOWNTIME D
+             WHERE D.Line_NO = @P_Line_NO
+               AND ISNULL(D.Equipment_ID, '') = ISNULL(@P_Equipment_ID, '')
+               AND D.Use_YN = 'Y'
+               AND D.Start_Plan_DT < @P_End_DT
+               AND D.End_Plan_DT > @P_Start_DT
+        )
+            THROW 51023, N'같은 라인 또는 설비에 중복된 비가동 시간이 있습니다.', 1;
+
+        DECLARE @DateKey CHAR(6) = CONVERT(CHAR(6), SYSUTCDATETIME(), 12);
+        DECLARE @Downtime_No INT = (
+            SELECT ISNULL(MAX(TRY_CONVERT(INT, RIGHT(Downtime_ID, 3))), 0) + 1
+              FROM dbo.TB_DOWNTIME
+             WHERE Downtime_ID LIKE 'D' + @DateKey + '%'
+        );
+        DECLARE @Maintenance_No INT = (
+            SELECT ISNULL(MAX(TRY_CONVERT(INT, RIGHT(Maintenace_ID, 3))), 0) + 1
+              FROM dbo.TB_MAINTENANCE_HISTORY
+             WHERE Maintenace_ID LIKE 'M' + @DateKey + '%'
+        );
+        DECLARE @Downtime_ID VARCHAR(10) =
+            'D' + @DateKey + RIGHT('000' + CONVERT(VARCHAR(3), @Downtime_No), 3);
+        DECLARE @Maintenance_ID VARCHAR(10) =
+            'M' + @DateKey + RIGHT('000' + CONVERT(VARCHAR(3), @Maintenance_No), 3);
+
+        INSERT INTO dbo.TB_DOWNTIME (
+            Downtime_ID, WO_NO, Line_NO, Equipment_ID, Lot_NO,
+            Downtime_Plan_YN, Downtime_Type_CD, Period_Type_CD,
+            Start_Plan_DT, End_Plan_DT, Downtime_Min, Is_Auto_Generated,
+            Use_YN, Description, Created_By, Created_DT
+        )
+        VALUES (
+            @Downtime_ID, NULL, @P_Line_NO, @P_Equipment_ID, NULL,
+            'N', @P_Downtime_Type_CD, 'IRREGULAR',
+            @P_Start_DT, @P_End_DT, DATEDIFF(MINUTE, @P_Start_DT, @P_End_DT), 'N',
+            'Y', @P_Description, @P_Login_ID, SYSUTCDATETIME()
+        );
+
+        INSERT INTO dbo.TB_MAINTENANCE_HISTORY (
+            Maintenace_ID, Line_NO, Equipment_ID, Downtime_ID,
+            Maintenace_Type_CD, Symptom, Cause, Action,
+            Start_DT, End_DT, Maintenance_Min, Use_YN,
+            Description, Created_By, Created_DT
+        )
+        VALUES (
+            @Maintenance_ID, @P_Line_NO, @P_Equipment_ID, @Downtime_ID,
+            @P_Maintenance_Type_CD, @P_Symptom, @P_Cause, @P_Action,
+            @P_Start_DT, @P_End_DT, DATEDIFF(MINUTE, @P_Start_DT, @P_End_DT), 'Y',
+            @P_Description, @P_Login_ID, SYSUTCDATETIME()
+        );
+
+        COMMIT TRANSACTION;
+        SELECT 'OK' AS RESULT, @Downtime_ID AS Downtime_ID,
+               @Maintenance_ID AS Maintenace_ID,
+               N'비가동 및 유지보수 이력이 저장되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업지시의 계획 비가동 조회
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_WORK_ORDER_DOWNTIME_PLAN', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_GET_WORK_ORDER_DOWNTIME_PLAN;
+GO
+CREATE PROCEDURE dbo.USP_GET_WORK_ORDER_DOWNTIME_PLAN
+    @P_WO_NO VARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT  D.Downtime_ID,
+            D.WO_NO,
+            D.Line_NO,
+            D.Equipment_ID,
+            E.Equipment_CD,
+            E.Equipment_NM,
+            D.Downtime_Type_CD,
+            ISNULL(C_DT.Name, D.Downtime_Type_CD) AS Downtime_Type_NM,
+            D.Period_Type_CD,
+            ISNULL(C_PD.Name, D.Period_Type_CD) AS Period_Type_NM,
+            CONVERT(VARCHAR(19), D.Start_Plan_DT, 120) AS Start_Plan_DT,
+            CONVERT(VARCHAR(19), D.End_Plan_DT, 120) AS End_Plan_DT,
+            D.Downtime_Min,
+            D.Description
+      FROM dbo.TB_DOWNTIME D
+      LEFT JOIN dbo.TB_EQUIPMENT E ON E.Equipment_ID = D.Equipment_ID
+      LEFT JOIN dbo.TB_COMM_CODE C_DT
+        ON C_DT.Group_CD = 'DTT001' AND C_DT.Code = D.Downtime_Type_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_PD
+        ON C_PD.Group_CD = 'DTT002' AND C_PD.Code = D.Period_Type_CD
+     WHERE D.WO_NO = @P_WO_NO
+       AND D.Downtime_Plan_YN = 'Y'
+       AND D.Use_YN = 'Y'
+     ORDER BY D.Start_Plan_DT, D.Line_NO, D.Equipment_ID;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 실시간 설비 모니터링
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_EQUIPMENT_MONITORING', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_GET_EQUIPMENT_MONITORING;
+GO
+CREATE PROCEDURE dbo.USP_GET_EQUIPMENT_MONITORING
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+    DECLARE @Now DATETIME2(3) = SYSUTCDATETIME();
+    DECLARE @Recent_Start DATETIME2(3) = DATEADD(HOUR, -1, @Now);
+    DECLARE @Today_Start DATETIME2(3) =
+        CONVERT(DATETIME2(3), CONVERT(DATE, @Now));
+
+    ;WITH LatestExecution AS (
+        SELECT PE.*,
+               ROW_NUMBER() OVER (
+                   PARTITION BY PE.Equipment_ID
+                   ORDER BY ISNULL(PE.End_DT, PE.Start_DT) DESC,
+                            PE.Execution_ID DESC
+               ) AS Row_NO
+          FROM dbo.TB_PROCESS_EXECUTION PE
+         WHERE PE.Use_YN = 'Y'
+           AND PE.Equipment_ID IS NOT NULL
+    ),
+    TodayResult AS (
+        SELECT PE.Equipment_ID,
+               PE.WO_NO,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD = 'OK'
+                   THEN PE.Product_ID END) AS Today_Good_QTY,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD = 'NG'
+                   THEN PE.Product_ID END) AS Today_Defect_QTY,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD IS NOT NULL
+                   THEN PE.Product_ID END) AS Today_Total_QTY
+          FROM dbo.TB_PROCESS_EXECUTION PE
+         WHERE PE.Use_YN = 'Y'
+           AND PE.Created_DT >= @Today_Start
+           AND PE.Created_DT < DATEADD(DAY, 1, @Today_Start)
+         GROUP BY PE.Equipment_ID, PE.WO_NO
+    ),
+    WorkOrderResult AS (
+        SELECT PE.Equipment_ID,
+               PE.WO_NO,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD = 'OK'
+                   THEN PE.Product_ID END) AS Cumulative_Good_QTY,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD = 'NG'
+                   THEN PE.Product_ID END) AS Cumulative_Defect_QTY,
+               COUNT_BIG(DISTINCT CASE WHEN PE.Result_CD IS NOT NULL
+                   THEN PE.Product_ID END) AS Cumulative_Total_QTY
+          FROM dbo.TB_PROCESS_EXECUTION PE
+         WHERE PE.Use_YN = 'Y'
+         GROUP BY PE.Equipment_ID, PE.WO_NO
+    ),
+    PriorDefectResult AS (
+        SELECT LE.Equipment_ID,
+               LE.WO_NO,
+               COUNT_BIG(DISTINCT PE.Product_ID) AS Prior_Defect_QTY
+          FROM LatestExecution LE
+          JOIN dbo.TB_PROCESS P
+            ON P.Process_CD = LE.Process_ID
+          JOIN dbo.TB_PROCESS P_PRIO
+            ON P_PRIO.Sequence_NO < P.Sequence_NO
+          JOIN dbo.TB_PROCESS_EXECUTION PE
+            ON PE.WO_NO = LE.WO_NO
+           AND PE.Process_ID = P_PRIO.Process_CD
+           AND PE.Result_CD = 'NG'
+           AND PE.Use_YN = 'Y'
+         WHERE LE.Row_NO = 1
+         GROUP BY LE.Equipment_ID, LE.WO_NO
+    ),
+    EquipmentMonitor AS (
+        SELECT  E.Equipment_ID,
+                E.Equipment_CD,
+                E.Equipment_NM,
+                E.Line_ID AS Line_NO,
+                E.Process_CD,
+                P.Process_NM,
+                E.Status_CD AS Equipment_Status_CD,
+                ISNULL(C_EQ.Name, E.Status_CD) AS Equipment_Status_NM,
+                LE.WO_NO,
+                LE.Product_ID,
+                WO.Model_CD,
+                M.Model_NM,
+                ISNULL(WO.Plan_QTY, 0) AS Plan_QTY,
+                ISNULL(TR.Today_Good_QTY, 0) AS Today_Good_QTY,
+                ISNULL(TR.Today_Defect_QTY, 0) AS Today_Defect_QTY,
+                ISNULL(TR.Today_Total_QTY, 0) AS Today_Total_QTY,
+                ISNULL(WR.Cumulative_Good_QTY, 0) AS Cumulative_Good_QTY,
+                ISNULL(WR.Cumulative_Defect_QTY, 0) AS Cumulative_Defect_QTY,
+                ISNULL(WR.Cumulative_Total_QTY, 0) AS Cumulative_Total_QTY,
+                ISNULL(PD.Prior_Defect_QTY, 0) AS Prior_Defect_QTY,
+                LE.Start_DT AS Last_Start_DT,
+                ISNULL(LE.End_DT, LE.Start_DT) AS Last_End_DT,
+                CASE
+                    WHEN E.Status_CD IN ('STOP', 'ERR', 'MAINT') THEN 'DOWN'
+                    WHEN ISNULL(LE.End_DT, LE.Start_DT) >= @Recent_Start THEN 'RUN'
+                    ELSE 'IDLE'
+                END AS Monitor_Status_CD
+          FROM dbo.TB_EQUIPMENT E
+          LEFT JOIN dbo.TB_PROCESS P ON P.Process_CD = E.Process_CD
+          LEFT JOIN dbo.TB_COMM_CODE C_EQ
+            ON C_EQ.Group_CD = 'EQP001' AND C_EQ.Code = E.Status_CD
+          LEFT JOIN LatestExecution LE
+            ON LE.Equipment_ID = E.Equipment_ID AND LE.Row_NO = 1
+          LEFT JOIN TodayResult TR
+            ON TR.Equipment_ID = E.Equipment_ID
+           AND TR.WO_NO = LE.WO_NO
+          LEFT JOIN WorkOrderResult WR
+            ON WR.Equipment_ID = E.Equipment_ID
+           AND WR.WO_NO = LE.WO_NO
+          LEFT JOIN PriorDefectResult PD
+            ON PD.Equipment_ID = E.Equipment_ID
+           AND PD.WO_NO = LE.WO_NO
+          LEFT JOIN dbo.TB_WORK_ORDER WO ON WO.WO_NO = LE.WO_NO
+          LEFT JOIN dbo.TB_MODEL M ON M.Model_CD = WO.Model_CD
+         WHERE E.Use_YN = 'Y'
+    )
+    SELECT  EM.*,
+            CASE EM.Monitor_Status_CD
+                WHEN 'RUN' THEN N'가동'
+                WHEN 'IDLE' THEN N'대기'
+                ELSE N'미가동'
+            END AS Monitor_Status_NM,
+            CAST(CASE WHEN EM.Plan_QTY = 0 THEN 0
+                ELSE EM.Cumulative_Total_QTY * 100.0 / EM.Plan_QTY END
+                AS DECIMAL(7, 2)) AS Progress_Rate,
+            CASE
+                WHEN EM.Plan_QTY
+                     - EM.Cumulative_Good_QTY
+                     - EM.Cumulative_Defect_QTY
+                     - EM.Prior_Defect_QTY < 0 THEN 0
+                ELSE EM.Plan_QTY
+                     - EM.Cumulative_Good_QTY
+                     - EM.Cumulative_Defect_QTY
+                     - EM.Prior_Defect_QTY
+            END AS Waiting_QTY,
+            CASE
+                WHEN EM.Last_End_DT IS NULL OR EM.Last_End_DT > @Now THEN 0
+                ELSE DATEDIFF(SECOND, EM.Last_End_DT, @Now)
+            END AS Last_Data_Age_Sec
+      FROM EquipmentMonitor EM
+     ORDER BY EM.Line_NO, EM.Equipment_CD;
+
+    ;WITH MonitorStatus AS (
+        SELECT E.Equipment_ID,
+               CASE
+                   WHEN E.Status_CD IN ('STOP', 'ERR', 'MAINT') THEN 'DOWN'
+                   WHEN EXISTS (
+                       SELECT 1
+                         FROM dbo.TB_PROCESS_EXECUTION PE
+                        WHERE PE.Equipment_ID = E.Equipment_ID
+                          AND PE.Use_YN = 'Y'
+                          AND ISNULL(PE.End_DT, PE.Start_DT) >= @Recent_Start
+                   ) THEN 'RUN'
+                   ELSE 'IDLE'
+               END AS Monitor_Status_CD
+          FROM dbo.TB_EQUIPMENT E
+         WHERE E.Use_YN = 'Y'
+    ),
+    CurrentWorkOrder AS (
+        SELECT TOP (1) PE.WO_NO
+          FROM dbo.TB_PROCESS_EXECUTION PE
+         WHERE PE.Use_YN = 'Y'
+         ORDER BY ISNULL(PE.End_DT, PE.Start_DT) DESC, PE.Execution_ID DESC
+    ),
+    CurrentPlan AS (
+        SELECT WO.WO_NO,
+               WO.Model_CD,
+               WO.Plan_QTY
+          FROM CurrentWorkOrder CWO
+          JOIN dbo.TB_WORK_ORDER WO ON WO.WO_NO = CWO.WO_NO
+    ),
+    FinalProcess AS (
+        SELECT TOP (1) RD.Process_CD
+          FROM CurrentPlan CP
+          JOIN dbo.TB_PROCESS_ROUTE R
+            ON R.Model_CD = CP.Model_CD
+           AND R.Use_YN = 'Y'
+          JOIN dbo.TB_PROCESS_ROUTE_DETAIL RD
+            ON RD.Route_ID = R.Route_ID
+           AND RD.Use_YN = 'Y'
+         ORDER BY R.Effective_From_DT DESC, RD.Sequence_NO DESC
+    ),
+    SummaryResult AS (
+        SELECT
+            ISNULL((
+                SELECT COUNT_BIG(DISTINCT PE.Product_ID)
+                  FROM dbo.TB_PROCESS_EXECUTION PE
+                  JOIN CurrentPlan CP ON CP.WO_NO = PE.WO_NO
+                  CROSS JOIN FinalProcess FP
+                 WHERE PE.Use_YN = 'Y'
+                   AND PE.Process_ID = FP.Process_CD
+                   AND PE.Result_CD = 'OK'
+            ), 0) AS Today_Good_QTY,
+            ISNULL((
+                SELECT COUNT_BIG(DISTINCT PE.Product_ID)
+                  FROM dbo.TB_PROCESS_EXECUTION PE
+                  JOIN CurrentPlan CP ON CP.WO_NO = PE.WO_NO
+                 WHERE PE.Use_YN = 'Y'
+                   AND PE.Result_CD = 'NG'
+            ), 0) AS Today_Defect_QTY,
+            ISNULL((SELECT Plan_QTY FROM CurrentPlan), 0) AS Plan_QTY
+    )
+    SELECT  COUNT(CASE WHEN Monitor_Status_CD = 'RUN' THEN 1 END) AS Run_Cnt,
+            COUNT(CASE WHEN Monitor_Status_CD = 'IDLE' THEN 1 END) AS Idle_Cnt,
+            COUNT(CASE WHEN Monitor_Status_CD = 'DOWN' THEN 1 END) AS Down_Cnt,
+            COUNT(*) AS Total_Cnt,
+            SR.Today_Good_QTY,
+            SR.Today_Defect_QTY,
+            SR.Today_Good_QTY + SR.Today_Defect_QTY AS Today_Total_QTY,
+            CASE
+                WHEN SR.Plan_QTY - SR.Today_Good_QTY - SR.Today_Defect_QTY < 0
+                    THEN 0
+                ELSE SR.Plan_QTY - SR.Today_Good_QTY - SR.Today_Defect_QTY
+            END AS Today_Waiting_QTY,
+            CONVERT(VARCHAR(19), @Now, 120) AS Generated_At
+      FROM MonitorStatus
+      CROSS JOIN SummaryResult SR
+     GROUP BY SR.Today_Good_QTY, SR.Today_Defect_QTY, SR.Plan_QTY;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 라인·근무구분·일자별 OEE 조회
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_LINE_OEE', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_GET_LINE_OEE;
+GO
+CREATE PROCEDURE dbo.USP_GET_LINE_OEE
+    @P_Line_ID VARCHAR(10),
+    @P_Base_Date DATE,
+    @P_Shift_Type_CD VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+    DECLARE @Window_Start DATETIME2(0) = CASE @P_Shift_Type_CD
+        WHEN 'NIGHT' THEN DATEADD(HOUR, 21, CONVERT(DATETIME2(0), @P_Base_Date))
+        ELSE DATEADD(HOUR, 9, CONVERT(DATETIME2(0), @P_Base_Date))
+    END;
+    DECLARE @Window_End DATETIME2(0) = CASE @P_Shift_Type_CD
+        WHEN 'NIGHT' THEN DATEADD(HOUR, 7, DATEADD(DAY, 1, CONVERT(DATETIME2(0), @P_Base_Date)))
+        ELSE DATEADD(HOUR, 18, CONVERT(DATETIME2(0), @P_Base_Date))
+    END;
+    DECLARE @Plan_Min INT = CASE @P_Shift_Type_CD
+        WHEN 'NIGHT' THEN 600 ELSE 540
+    END;
+
+    ;WITH EquipmentRows AS (
+        SELECT E.Equipment_ID, E.Equipment_CD, E.Equipment_NM,
+               E.Line_ID, E.Process_CD, P.Process_NM, P.Sequence_NO,
+               P.STD_Cycle_Time
+          FROM dbo.TB_EQUIPMENT E
+          JOIN dbo.TB_PROCESS P
+            ON P.Process_CD = E.Process_CD
+           AND P.Use_YN = 'Y'
+         WHERE E.Line_ID = @P_Line_ID
+           AND E.Use_YN = 'Y'
+    ),
+    WindowNumbers AS (
+        SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS Minute_NO
+          FROM (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) A(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) B(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) C(N)
+    ),
+    WindowMinutes AS (
+        SELECT DATEADD(MINUTE, N.Minute_NO, @Window_Start) AS Minute_Start
+          FROM WindowNumbers N
+         WHERE DATEADD(MINUTE, N.Minute_NO, @Window_Start) < @Window_End
+    ),
+    EquipmentDowntimeMinutes AS (
+        SELECT E.Equipment_ID,
+               W.Minute_Start,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'Y' THEN 1 ELSE 0 END)
+                   AS Is_Planned,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'N' THEN 1 ELSE 0 END)
+                   AS Is_Unplanned
+          FROM EquipmentRows E
+          CROSS JOIN WindowMinutes W
+          JOIN dbo.TB_DOWNTIME D
+            ON D.Line_NO = E.Line_ID
+           AND (D.Equipment_ID IS NULL OR D.Equipment_ID = E.Equipment_ID)
+           AND D.Use_YN = 'Y'
+           AND D.Start_Plan_DT <= W.Minute_Start
+           AND D.End_Plan_DT > W.Minute_Start
+         GROUP BY E.Equipment_ID, W.Minute_Start
+    ),
+    DowntimeRows AS (
+        SELECT Equipment_ID,
+               SUM(Is_Planned) AS Planned_Downtime_Min,
+               SUM(Is_Unplanned) AS Unplanned_Downtime_Min,
+               COUNT(*) AS Total_Downtime_Min
+          FROM EquipmentDowntimeMinutes
+         GROUP BY Equipment_ID
+    ),
+    ExecutionRows AS (
+        SELECT PE.Equipment_ID,
+               MIN(PE.Start_DT) AS First_Start_DT,
+               MAX(ISNULL(PE.End_DT, PE.Start_DT)) AS Last_End_DT,
+               COUNT_BIG(DISTINCT CASE
+                   WHEN PE.Result_CD IS NOT NULL THEN PE.Product_ID
+               END) AS Total_QTY,
+               COUNT_BIG(DISTINCT CASE
+                   WHEN PE.Process_ID = '1500' AND PE.Result_CD = 'OK'
+                   THEN PE.Product_ID
+               END) AS Good_QTY
+          FROM dbo.TB_PROCESS_EXECUTION PE
+          JOIN EquipmentRows E ON E.Equipment_ID = PE.Equipment_ID
+         WHERE PE.Use_YN = 'Y'
+           AND PE.Start_DT < @Window_End
+           AND PE.Start_DT >= @Window_Start
+         GROUP BY PE.Equipment_ID
+    ),
+    EquipmentMetrics AS (
+        SELECT E.Equipment_ID,
+               E.Equipment_CD,
+               E.Equipment_NM,
+               E.Line_ID,
+               E.Process_CD,
+               E.Process_NM,
+               E.Sequence_NO,
+               E.STD_Cycle_Time,
+               @Plan_Min AS Planned_Min,
+               ISNULL(D.Planned_Downtime_Min, 0) AS Planned_Downtime_Min,
+               ISNULL(D.Unplanned_Downtime_Min, 0) AS Unplanned_Downtime_Min,
+               @Plan_Min
+                   - ISNULL(D.Total_Downtime_Min, 0) AS Run_Min,
+               CONVERT(
+                   DECIMAL(19, 2),
+                   CASE WHEN X.First_Start_DT IS NULL THEN 0
+                        ELSE DATEDIFF(SECOND, X.First_Start_DT, X.Last_End_DT) / 60.0
+                   END
+               ) AS Actual_Run_Min,
+               ISNULL(X.Total_QTY, 0) AS Total_QTY,
+               ISNULL(X.Good_QTY, 0) AS Good_QTY,
+               X.First_Start_DT,
+               X.Last_End_DT
+          FROM EquipmentRows E
+          LEFT JOIN DowntimeRows D ON D.Equipment_ID = E.Equipment_ID
+          LEFT JOIN ExecutionRows X ON X.Equipment_ID = E.Equipment_ID
+    ),
+    LineDowntimeMinutes AS (
+        SELECT W.Minute_Start,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'Y' THEN 1 ELSE 0 END)
+                   AS Is_Planned,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'N' THEN 1 ELSE 0 END)
+                   AS Is_Unplanned
+          FROM WindowMinutes W
+          JOIN dbo.TB_DOWNTIME D
+            ON D.Line_NO = @P_Line_ID
+           AND D.Use_YN = 'Y'
+           AND D.Start_Plan_DT <= W.Minute_Start
+           AND D.End_Plan_DT > W.Minute_Start
+         GROUP BY W.Minute_Start
+    ),
+    LineDowntimeMetrics AS (
+        SELECT ISNULL(SUM(Is_Planned), 0) AS Planned_Downtime_Min,
+               ISNULL(SUM(Is_Unplanned), 0) AS Unplanned_Downtime_Min,
+               COUNT(*) AS Total_Downtime_Min
+          FROM LineDowntimeMinutes
+    ),
+    LineMetrics AS (
+        SELECT  MAX(@Plan_Min) AS Planned_Min,
+                MAX(LDM.Planned_Downtime_Min) AS Planned_Downtime_Min,
+                MAX(LDM.Unplanned_Downtime_Min) AS Unplanned_Downtime_Min,
+                MAX(LDM.Total_Downtime_Min) AS Total_Downtime_Min,
+                MIN(First_Start_DT) AS First_Start_DT,
+                MAX(Last_End_DT) AS Last_End_DT,
+                MAX(Total_QTY) AS Total_QTY,
+                MAX(Good_QTY) AS Good_QTY,
+                SUM(STD_Cycle_Time) AS Ideal_Cycle_Sec,
+                MAX(Line_ID) AS Line_ID
+          FROM EquipmentMetrics
+          CROSS JOIN LineDowntimeMetrics LDM
+    )
+    SELECT  L.Line_ID,
+            TL.Line_NM,
+            @P_Base_Date AS Base_Date,
+            @P_Shift_Type_CD AS Shift_Type_CD,
+            @Window_Start AS Window_Start_DT,
+            @Window_End AS Window_End_DT,
+            LM.Planned_Min,
+            LM.Planned_Downtime_Min,
+            LM.Unplanned_Downtime_Min,
+            LM.Total_Downtime_Min,
+            LM.Planned_Min - LM.Total_Downtime_Min AS Run_Min,
+            CONVERT(DECIMAL(19,2), CASE
+                WHEN LM.First_Start_DT IS NULL THEN 0
+                ELSE DATEDIFF(SECOND, LM.First_Start_DT, LM.Last_End_DT) / 60.0
+            END) AS Actual_Run_Min,
+            LM.Ideal_Cycle_Sec,
+            LM.Total_QTY,
+            LM.Good_QTY,
+            LM.Total_QTY - LM.Good_QTY AS Defect_QTY,
+            CAST(CASE WHEN LM.Planned_Min = 0 THEN 0
+                ELSE (LM.Planned_Min - LM.Planned_Downtime_Min) * 100.0
+                     / LM.Planned_Min END AS DECIMAL(7,2))
+                AS Ideal_Availability_Rate,
+            CAST(CASE WHEN LM.Planned_Min = 0 THEN 0
+                ELSE (LM.Planned_Min - LM.Total_Downtime_Min) * 100.0
+                     / LM.Planned_Min END AS DECIMAL(7,2))
+                AS Availability_Rate,
+            CAST(CASE WHEN LM.Planned_Min - LM.Total_Downtime_Min <= 0 THEN 0
+                ELSE ((LM.Ideal_Cycle_Sec / 60.0) * LM.Total_QTY * 100.0)
+                     / (LM.Planned_Min - LM.Total_Downtime_Min)
+                END AS DECIMAL(7,2))
+                AS Performance_Rate,
+            CAST(CASE WHEN LM.Total_QTY = 0 THEN 0
+                ELSE LM.Good_QTY * 100.0 / LM.Total_QTY END AS DECIMAL(7,2))
+                AS Quality_Rate,
+            CAST(CASE WHEN LM.Planned_Min = 0
+                           OR LM.First_Start_DT IS NULL
+                           OR LM.Last_End_DT <= LM.First_Start_DT
+                           OR LM.Total_QTY = 0 THEN 0
+                ELSE (
+                    ((LM.Planned_Min - LM.Total_Downtime_Min) * 1.0 / LM.Planned_Min)
+                    * (((LM.Ideal_Cycle_Sec / 60.0) * LM.Total_QTY)
+                       / (LM.Planned_Min - LM.Total_Downtime_Min))
+                    * (LM.Good_QTY * 1.0 / LM.Total_QTY)
+                    * 100.0
+                ) END AS DECIMAL(7,2)) AS OEE_Rate
+      FROM LineMetrics LM
+      JOIN dbo.TB_LINE L
+        ON L.Line_ID = LM.Line_ID
+      JOIN dbo.TB_LINE TL
+        ON TL.Line_ID = L.Line_ID;
+
+    ;WITH EquipmentRows AS (
+        SELECT E.Equipment_ID, E.Equipment_CD, E.Equipment_NM,
+               E.Line_ID, E.Process_CD, P.Process_NM, P.Sequence_NO,
+               P.STD_Cycle_Time
+          FROM dbo.TB_EQUIPMENT E
+          JOIN dbo.TB_PROCESS P ON P.Process_CD = E.Process_CD AND P.Use_YN = 'Y'
+         WHERE E.Line_ID = @P_Line_ID AND E.Use_YN = 'Y'
+    ),
+    WindowNumbers AS (
+        SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS Minute_NO
+          FROM (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) A(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) B(N)
+          CROSS JOIN (VALUES (0),(0),(0),(0),(0),(0),(0),(0),(0),(0)) C(N)
+    ),
+    WindowMinutes AS (
+        SELECT DATEADD(MINUTE, N.Minute_NO, @Window_Start) AS Minute_Start
+          FROM WindowNumbers N
+         WHERE DATEADD(MINUTE, N.Minute_NO, @Window_Start) < @Window_End
+    ),
+    EquipmentDowntimeMinutes AS (
+        SELECT E.Equipment_ID,
+               W.Minute_Start,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'Y' THEN 1 ELSE 0 END)
+                   AS Is_Planned,
+               MAX(CASE WHEN D.Downtime_Plan_YN = 'N' THEN 1 ELSE 0 END)
+                   AS Is_Unplanned
+          FROM EquipmentRows E
+          CROSS JOIN WindowMinutes W
+          JOIN dbo.TB_DOWNTIME D
+            ON D.Line_NO = E.Line_ID
+           AND (D.Equipment_ID IS NULL OR D.Equipment_ID = E.Equipment_ID)
+           AND D.Use_YN = 'Y'
+           AND D.Start_Plan_DT <= W.Minute_Start
+           AND D.End_Plan_DT > W.Minute_Start
+         GROUP BY E.Equipment_ID, W.Minute_Start
+    ),
+    DowntimeMetrics AS (
+        SELECT Equipment_ID,
+               SUM(Is_Planned) AS Planned_Downtime_Min,
+               SUM(Is_Unplanned) AS Unplanned_Downtime_Min,
+               COUNT(*) AS Total_Downtime_Min
+          FROM EquipmentDowntimeMinutes
+         GROUP BY Equipment_ID
+    ),
+    ExecutionMetrics AS (
+        SELECT E.Equipment_ID,
+               MIN(X.Start_DT) AS First_Start_DT,
+               MAX(ISNULL(X.End_DT, X.Start_DT)) AS Last_End_DT,
+               COUNT_BIG(DISTINCT CASE
+                   WHEN X.Result_CD IS NOT NULL THEN X.Product_ID END) AS Total_QTY,
+               COUNT_BIG(DISTINCT CASE
+                   WHEN X.Result_CD = 'OK' THEN X.Product_ID END) AS Good_QTY
+          FROM EquipmentRows E
+          JOIN dbo.TB_PROCESS_EXECUTION X
+            ON X.Equipment_ID = E.Equipment_ID
+           AND X.Use_YN = 'Y'
+           AND X.Start_DT >= @Window_Start
+           AND X.Start_DT < @Window_End
+         GROUP BY E.Equipment_ID
+    ),
+    Metrics AS (
+        SELECT E.*,
+               @Plan_Min AS Planned_Min,
+               ISNULL(D.Planned_Downtime_Min, 0) AS Planned_Downtime_Min,
+               ISNULL(D.Unplanned_Downtime_Min, 0) AS Unplanned_Downtime_Min,
+               ISNULL(D.Total_Downtime_Min, 0) AS Total_Downtime_Min,
+               X.First_Start_DT,
+               X.Last_End_DT,
+               ISNULL(X.Total_QTY, 0) AS Total_QTY,
+               ISNULL(X.Good_QTY, 0) AS Good_QTY
+          FROM EquipmentRows E
+          LEFT JOIN DowntimeMetrics D ON D.Equipment_ID = E.Equipment_ID
+          LEFT JOIN ExecutionMetrics X ON X.Equipment_ID = E.Equipment_ID
+    )
+    SELECT  M.*,
+            CONVERT(DECIMAL(19,2), CASE WHEN M.First_Start_DT IS NULL THEN 0
+                ELSE DATEDIFF(SECOND, M.First_Start_DT, M.Last_End_DT) / 60.0 END)
+                AS Actual_Run_Min,
+            CAST(CASE WHEN M.Planned_Min = 0 THEN 0
+                ELSE (M.Planned_Min - M.Planned_Downtime_Min) * 100.0
+                     / M.Planned_Min END AS DECIMAL(7,2))
+                AS Ideal_Availability_Rate,
+            CAST(CASE WHEN M.Planned_Min = 0 THEN 0
+                ELSE (M.Planned_Min - M.Total_Downtime_Min) * 100.0
+                     / M.Planned_Min END AS DECIMAL(7,2))
+                AS Availability_Rate,
+            CAST(CASE WHEN M.Planned_Min - M.Total_Downtime_Min <= 0 THEN 0
+                ELSE ((M.STD_Cycle_Time / 60.0) * M.Total_QTY * 100.0)
+                     / (M.Planned_Min - M.Total_Downtime_Min)
+                END AS DECIMAL(7,2)) AS Performance_Rate,
+            CAST(CASE WHEN M.Total_QTY = 0 THEN 0
+                ELSE M.Good_QTY * 100.0 / M.Total_QTY END AS DECIMAL(7,2))
+                AS Quality_Rate
+      FROM Metrics M
+     ORDER BY M.Sequence_NO;
+
+    SELECT  MIN(D.Downtime_ID) AS Downtime_ID,
+            D.Equipment_ID,
+            MAX(E.Equipment_NM) AS Equipment_NM,
+            D.Downtime_Plan_YN,
+            D.Downtime_Type_CD,
+            ISNULL(MAX(C.Name), D.Downtime_Type_CD) AS Downtime_Type_NM,
+            CONVERT(VARCHAR(19), D.Start_Plan_DT, 120) AS Start_DT,
+            CONVERT(VARCHAR(19), D.End_Plan_DT, 120) AS End_DT,
+            DATEDIFF(MINUTE, D.Start_Plan_DT, D.End_Plan_DT) AS Downtime_Min,
+            MAX(D.Description) AS Description
+      FROM dbo.TB_DOWNTIME D
+      LEFT JOIN dbo.TB_EQUIPMENT E ON E.Equipment_ID = D.Equipment_ID
+      LEFT JOIN dbo.TB_COMM_CODE C
+        ON C.Group_CD = 'DTT001' AND C.Code = D.Downtime_Type_CD
+     WHERE D.Line_NO = @P_Line_ID
+       AND D.Use_YN = 'Y'
+       AND D.Start_Plan_DT < @Window_End
+       AND D.End_Plan_DT > @Window_Start
+     GROUP BY D.Equipment_ID,
+              D.Downtime_Plan_YN,
+              D.Downtime_Type_CD,
+              D.Start_Plan_DT,
+              D.End_Plan_DT
+     ORDER BY D.Start_Plan_DT, D.Equipment_ID;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업지시별 설비 가동률 및 비가동 이력 조회
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_WORK_ORDER_UTILIZATION', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_GET_WORK_ORDER_UTILIZATION;
+GO
+CREATE PROCEDURE dbo.USP_GET_WORK_ORDER_UTILIZATION
+    @P_WO_NO VARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+
+    DECLARE @Model_CD VARCHAR(20);
+    DECLARE @Start_DT DATETIME2(0);
+    DECLARE @End_DT DATETIME2(0);
+    DECLARE @Plan_Time INT;
+    DECLARE @Route_ID VARCHAR(20);
+    DECLARE @Ideal_Cycle_Sec INT;
+    DECLARE @Last_Process_CD VARCHAR(20);
+
+    SELECT  @Model_CD = WO.Model_CD,
+            @Start_DT = WO.Start_Plan_DT,
+            @End_DT = WO.End_Plan_DT,
+            @Plan_Time = WO.Plan_Time
+      FROM dbo.TB_WORK_ORDER WO
+     WHERE WO.WO_NO = @P_WO_NO
+       AND WO.Use_YN = 'Y';
+
+    IF @Model_CD IS NULL
+    BEGIN
+        THROW 51000, N'존재하지 않는 작업지시입니다.', 1;
+    END;
+
+    SELECT TOP (1) @Route_ID = R.Route_ID
+      FROM dbo.TB_PROCESS_ROUTE R
+     WHERE R.Model_CD = @Model_CD
+       AND R.Use_YN = 'Y'
+       AND R.Effective_From_DT <= @End_DT
+       AND (R.Effective_To_DT IS NULL OR R.Effective_To_DT >= @Start_DT)
+     ORDER BY R.Effective_From_DT DESC, R.Route_ID;
+
+    SELECT  @Ideal_Cycle_Sec = SUM(RD.STD_Cycle_Time),
+            @Last_Process_CD = MAX(CASE
+                WHEN RD.Sequence_NO = LastRoute.Sequence_NO THEN RD.Process_CD
+                ELSE NULL
+            END)
+      FROM dbo.TB_PROCESS_ROUTE_DETAIL RD
+      CROSS JOIN (
+        SELECT MAX(Sequence_NO) AS Sequence_NO
+          FROM dbo.TB_PROCESS_ROUTE_DETAIL
+         WHERE Route_ID = @Route_ID AND Use_YN = 'Y'
+      ) LastRoute
+     WHERE RD.Route_ID = @Route_ID
+       AND RD.Use_YN = 'Y';
+
+    ;WITH RouteEquipment AS (
+        SELECT DISTINCT
+               E.Equipment_ID,
+               E.Equipment_CD,
+               E.Equipment_NM,
+               E.Line_ID,
+               E.Process_CD,
+               RD.Process_NM,
+               RD.Sequence_NO
+          FROM dbo.TB_PROCESS_ROUTE R
+          JOIN dbo.TB_PROCESS_ROUTE_DETAIL RD
+            ON RD.Route_ID = R.Route_ID
+           AND RD.Use_YN = 'Y'
+          JOIN dbo.TB_EQUIPMENT E
+            ON E.Process_CD = RD.Process_CD
+           AND E.Use_YN = 'Y'
+           AND (
+                E.Line_ID = RD.Line_NO
+                OR NOT EXISTS (
+                    SELECT 1
+                      FROM dbo.TB_EQUIPMENT ExactEquipment
+                     WHERE ExactEquipment.Process_CD = RD.Process_CD
+                       AND ExactEquipment.Line_ID = RD.Line_NO
+                       AND ExactEquipment.Use_YN = 'Y'
+                )
+           )
+         WHERE R.Model_CD = @Model_CD
+           AND R.Use_YN = 'Y'
+           AND R.Effective_From_DT <= @End_DT
+           AND (R.Effective_To_DT IS NULL OR R.Effective_To_DT >= @Start_DT)
+    ),
+    DowntimeByEquipment AS (
+        SELECT  D.Equipment_ID,
+                SUM(DATEDIFF(
+                    MINUTE,
+                    CASE WHEN D.Start_Plan_DT < @Start_DT THEN @Start_DT ELSE D.Start_Plan_DT END,
+                    CASE WHEN D.End_Plan_DT > @End_DT THEN @End_DT ELSE D.End_Plan_DT END
+                )) AS Downtime_Min
+          FROM dbo.TB_DOWNTIME D
+         WHERE D.WO_NO = @P_WO_NO
+           AND D.Use_YN = 'Y'
+           AND D.Start_Plan_DT < @End_DT
+           AND D.End_Plan_DT > @Start_DT
+         GROUP BY D.Equipment_ID
+    ),
+    EquipmentMetrics AS (
+        SELECT  COUNT(RE.Equipment_ID) AS Equipment_CNT,
+                ISNULL(SUM(ISNULL(DBE.Downtime_Min, 0)), 0) AS Total_Downtime_Min
+          FROM RouteEquipment RE
+          LEFT JOIN DowntimeByEquipment DBE
+            ON DBE.Equipment_ID = RE.Equipment_ID
+    ),
+    ProductionMetrics AS (
+        SELECT  COUNT_BIG(*) AS Total_QTY,
+                SUM(CASE WHEN PM.Result_CD = 'OK' THEN 1 ELSE 0 END) AS Good_QTY,
+                SUM(CASE WHEN PM.Result_CD = 'NG' THEN 1 ELSE 0 END) AS Defect_QTY
+          FROM dbo.TB_PRODUCT_MASTER PM
+         WHERE PM.WO_NO = @P_WO_NO
+           AND PM.Use_YN = 'Y'
+           AND PM.Process_State = 'DONE'
+    ),
+    WorkOrderMetrics AS (
+        SELECT  @Plan_Time AS Planned_Min,
+                CASE
+                    WHEN EM.Equipment_CNT = 0 THEN 0
+                    ELSE CEILING(CONVERT(DECIMAL(19, 4), EM.Total_Downtime_Min)
+                                 / EM.Equipment_CNT)
+                END AS Downtime_Min,
+                ISNULL(PM.Total_QTY, 0) AS Total_QTY,
+                ISNULL(PM.Good_QTY, 0) AS Good_QTY,
+                ISNULL(PM.Defect_QTY, 0) AS Defect_QTY
+          FROM EquipmentMetrics EM
+          CROSS JOIN ProductionMetrics PM
+    )
+    SELECT  WO.WO_NO,
+            WO.Model_CD,
+            ISNULL(M.Model_NM, WO.Model_CD) AS Model_NM,
+            WO.Status_CD,
+            ISNULL(C_STA.Name, WO.Status_CD) AS Status_NM,
+            CONVERT(VARCHAR(19), @Start_DT, 120) AS Start_Plan_DT,
+            CONVERT(VARCHAR(19), @End_DT, 120) AS End_Plan_DT,
+            EM.Equipment_CNT,
+            WM.Planned_Min,
+            WM.Downtime_Min,
+            WM.Planned_Min - WM.Downtime_Min AS Run_Min,
+            @Ideal_Cycle_Sec AS Ideal_Cycle_Sec,
+            WM.Total_QTY,
+            WM.Good_QTY,
+            WM.Defect_QTY,
+            CAST(CASE
+                WHEN WM.Planned_Min = 0 THEN 0
+                ELSE ((WM.Planned_Min - WM.Downtime_Min) * 100.0 / WM.Planned_Min)
+            END AS DECIMAL(7, 2)) AS Availability_Rate,
+            CAST(CASE
+                WHEN @Ideal_Cycle_Sec IS NULL
+                  OR WM.Planned_Min - WM.Downtime_Min <= 0 THEN 0
+                ELSE ((@Ideal_Cycle_Sec / 60.0) * WM.Total_QTY * 100.0)
+                     / (WM.Planned_Min - WM.Downtime_Min)
+            END AS DECIMAL(7, 2)) AS Performance_Rate,
+            CAST(CASE
+                WHEN WM.Total_QTY = 0 THEN 0
+                ELSE WM.Good_QTY * 100.0 / WM.Total_QTY
+            END AS DECIMAL(7, 2)) AS Quality_Rate,
+            CAST(CASE
+                WHEN @Ideal_Cycle_Sec IS NULL
+                  OR WM.Planned_Min = 0
+                  OR WM.Planned_Min - WM.Downtime_Min <= 0
+                  OR WM.Total_QTY = 0
+                THEN 0
+                ELSE (
+                    ((WM.Planned_Min - WM.Downtime_Min) * 1.0 / WM.Planned_Min)
+                    * (((@Ideal_Cycle_Sec / 60.0) * WM.Total_QTY * 1.0)
+                       / (WM.Planned_Min - WM.Downtime_Min))
+                    * (WM.Good_QTY * 1.0 / WM.Total_QTY)
+                    * 100.0
+                )
+            END AS DECIMAL(7, 2)) AS OEE_Rate
+      FROM dbo.TB_WORK_ORDER WO
+      LEFT JOIN dbo.TB_MODEL M ON M.Model_CD = WO.Model_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_STA
+        ON C_STA.Group_CD = 'STA001' AND C_STA.Code = WO.Status_CD
+      CROSS JOIN EquipmentMetrics EM
+      CROSS JOIN WorkOrderMetrics WM
+     WHERE WO.WO_NO = @P_WO_NO
+       ;
+
+    ;WITH RouteEquipment AS (
+        SELECT DISTINCT
+               E.Equipment_ID, E.Equipment_CD, E.Equipment_NM, E.Line_ID,
+               E.Process_CD, RD.Process_NM, RD.Sequence_NO, E.Status_CD
+          FROM dbo.TB_PROCESS_ROUTE R
+          JOIN dbo.TB_PROCESS_ROUTE_DETAIL RD
+            ON RD.Route_ID = R.Route_ID AND RD.Use_YN = 'Y'
+          JOIN dbo.TB_EQUIPMENT E
+            ON E.Process_CD = RD.Process_CD
+           AND E.Use_YN = 'Y'
+           AND (
+                E.Line_ID = RD.Line_NO
+                OR NOT EXISTS (
+                    SELECT 1
+                      FROM dbo.TB_EQUIPMENT ExactEquipment
+                     WHERE ExactEquipment.Process_CD = RD.Process_CD
+                       AND ExactEquipment.Line_ID = RD.Line_NO
+                       AND ExactEquipment.Use_YN = 'Y'
+                )
+           )
+         WHERE R.Model_CD = @Model_CD
+           AND R.Use_YN = 'Y'
+           AND R.Effective_From_DT <= @End_DT
+           AND (R.Effective_To_DT IS NULL OR R.Effective_To_DT >= @Start_DT)
+    ),
+    DowntimeByEquipment AS (
+        SELECT  D.Equipment_ID,
+                SUM(DATEDIFF(
+                    MINUTE,
+                    CASE WHEN D.Start_Plan_DT < @Start_DT THEN @Start_DT ELSE D.Start_Plan_DT END,
+                    CASE WHEN D.End_Plan_DT > @End_DT THEN @End_DT ELSE D.End_Plan_DT END
+                )) AS Downtime_Min
+          FROM dbo.TB_DOWNTIME D
+         WHERE D.WO_NO = @P_WO_NO
+           AND D.Use_YN = 'Y'
+           AND D.Start_Plan_DT < @End_DT
+           AND D.End_Plan_DT > @Start_DT
+         GROUP BY D.Equipment_ID
+    )
+    SELECT  RE.Equipment_ID,
+            RE.Equipment_CD,
+            RE.Equipment_NM,
+            RE.Line_ID AS Line_NO,
+            RE.Process_CD,
+            RE.Process_NM,
+            RE.Sequence_NO,
+            RE.Status_CD,
+            @Plan_Time AS Planned_Min,
+            ISNULL(DBE.Downtime_Min, 0) AS Downtime_Min,
+            @Plan_Time - ISNULL(DBE.Downtime_Min, 0) AS Run_Min,
+            CAST(CASE
+                WHEN @Plan_Time = 0 THEN 0
+                ELSE ((@Plan_Time - ISNULL(DBE.Downtime_Min, 0)) * 100.0
+                      / @Plan_Time)
+            END AS DECIMAL(7, 2)) AS Availability_Rate
+      FROM RouteEquipment RE
+      LEFT JOIN DowntimeByEquipment DBE ON DBE.Equipment_ID = RE.Equipment_ID
+     ORDER BY RE.Sequence_NO, RE.Line_ID, RE.Equipment_ID;
+
+    SELECT  D.Downtime_ID,
+            D.WO_NO,
+            D.Line_NO,
+            D.Equipment_ID,
+            E.Equipment_NM,
+            D.Lot_NO,
+            D.Downtime_Plan_YN,
+            D.Downtime_Type_CD,
+            ISNULL(C_DT.Name, D.Downtime_Type_CD) AS Downtime_Type_NM,
+            D.Period_Type_CD,
+            ISNULL(C_PD.Name, D.Period_Type_CD) AS Period_Type_NM,
+            CONVERT(VARCHAR(19), D.Start_Plan_DT, 120) AS Start_DT,
+            CONVERT(VARCHAR(19), D.End_Plan_DT, 120) AS End_DT,
+            D.Downtime_Min,
+            D.Description
+      FROM dbo.TB_DOWNTIME D
+      LEFT JOIN dbo.TB_EQUIPMENT E ON E.Equipment_ID = D.Equipment_ID
+      LEFT JOIN dbo.TB_COMM_CODE C_DT
+        ON C_DT.Group_CD = 'DTT001' AND C_DT.Code = D.Downtime_Type_CD
+      LEFT JOIN dbo.TB_COMM_CODE C_PD
+        ON C_PD.Group_CD = 'DTT002' AND C_PD.Code = D.Period_Type_CD
+     WHERE D.WO_NO = @P_WO_NO
+       AND D.Use_YN = 'Y'
+     ORDER BY D.Start_Plan_DT DESC, D.Downtime_ID DESC;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 작업지시별 비가동 이력 등록/수정/비활성화
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_WORK_ORDER_DOWNTIME', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.USP_SET_WORK_ORDER_DOWNTIME;
+GO
+CREATE PROCEDURE dbo.USP_SET_WORK_ORDER_DOWNTIME
+    @P_Downtime_ID       VARCHAR(10) = '',
+    @P_WO_NO             VARCHAR(20) = '',
+    @P_Equipment_ID      VARCHAR(20) = '',
+    @P_Lot_NO            VARCHAR(20) = '',
+    @P_Downtime_Plan_YN  CHAR(1) = 'N',
+    @P_Downtime_Type_CD  VARCHAR(10) = '',
+    @P_Period_Type_CD    VARCHAR(10) = 'IRREGULAR',
+    @P_Start_DT          DATETIME2(0) = NULL,
+    @P_End_DT            DATETIME2(0) = NULL,
+    @P_Description       VARCHAR(50) = '',
+    @P_Login_ID          VARCHAR(10) = 'SYSTEM',
+    @P_Use_YN            CHAR(1) = 'Y'
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        IF @P_Use_YN = 'N'
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM dbo.TB_DOWNTIME
+                 WHERE Downtime_ID = @P_Downtime_ID AND Use_YN = 'Y'
+            )
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 'NG' AS RESULT, N'삭제할 비가동 이력이 없습니다.' AS ERR_MSG;
+                RETURN;
+            END;
+
+            UPDATE dbo.TB_DOWNTIME
+               SET Use_YN = 'N',
+                   Modified_By = @P_Login_ID,
+                   Modified_DT = SYSUTCDATETIME()
+             WHERE Downtime_ID = @P_Downtime_ID;
+
+            COMMIT TRANSACTION;
+            SELECT 'OK' AS RESULT, N'비가동 이력이 삭제되었습니다.' AS Message;
+            RETURN;
+        END;
+
+        IF @P_Start_DT IS NULL OR @P_End_DT IS NULL OR @P_End_DT <= @P_Start_DT
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT 'NG' AS RESULT, N'비가동 시작·종료 시각을 확인해 주세요.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF NOT EXISTS (
+            SELECT 1
+              FROM dbo.TB_WORK_ORDER WO
+             WHERE WO.WO_NO = @P_WO_NO
+               AND WO.Use_YN = 'Y'
+               AND @P_Start_DT >= WO.Start_Plan_DT
+               AND @P_End_DT <= WO.End_Plan_DT
+        )
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT 'NG' AS RESULT, N'비가동 시간이 작업지시 계획 기간을 벗어났습니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF NOT EXISTS (
+            SELECT 1
+              FROM dbo.TB_WORK_ORDER WO
+              JOIN dbo.TB_PROCESS_ROUTE R
+                ON R.Model_CD = WO.Model_CD AND R.Use_YN = 'Y'
+              JOIN dbo.TB_PROCESS_ROUTE_DETAIL RD
+                ON RD.Route_ID = R.Route_ID AND RD.Use_YN = 'Y'
+              JOIN dbo.TB_EQUIPMENT E
+                ON E.Process_CD = RD.Process_CD
+               AND E.Equipment_ID = @P_Equipment_ID
+               AND E.Use_YN = 'Y'
+               AND (
+                    E.Line_ID = RD.Line_NO
+                    OR NOT EXISTS (
+                        SELECT 1
+                          FROM dbo.TB_EQUIPMENT ExactEquipment
+                         WHERE ExactEquipment.Process_CD = RD.Process_CD
+                           AND ExactEquipment.Line_ID = RD.Line_NO
+                           AND ExactEquipment.Use_YN = 'Y'
+                    )
+               )
+             WHERE WO.WO_NO = @P_WO_NO
+               AND R.Effective_From_DT <= @P_End_DT
+               AND (R.Effective_To_DT IS NULL OR R.Effective_To_DT >= @P_Start_DT)
+        )
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT 'NG' AS RESULT, N'작업지시 라우팅에 매핑되지 않은 설비입니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF EXISTS (
+            SELECT 1
+              FROM dbo.TB_DOWNTIME D
+             WHERE D.Equipment_ID = @P_Equipment_ID
+               AND D.WO_NO = @P_WO_NO
+               AND D.Downtime_ID <> @P_Downtime_ID
+               AND D.Use_YN = 'Y'
+               AND D.Start_Plan_DT < @P_End_DT
+               AND D.End_Plan_DT > @P_Start_DT
+        )
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT 'NG' AS RESULT, N'같은 설비에 중복된 비가동 시간이 있습니다.' AS ERR_MSG;
+            RETURN;
+        END;
+
+        IF @P_Downtime_ID = ''
+        BEGIN
+            DECLARE @DateKey CHAR(6) = CONVERT(CHAR(6), SYSUTCDATETIME(), 12);
+            DECLARE @NextNo INT = (
+                SELECT ISNULL(MAX(TRY_CONVERT(INT, RIGHT(Downtime_ID, 3))), 0) + 1
+                  FROM dbo.TB_DOWNTIME
+                 WHERE Downtime_ID LIKE 'D' + @DateKey + '%'
+            );
+
+            IF @NextNo > 999
+            BEGIN
+                ROLLBACK TRANSACTION;
+                SELECT 'NG' AS RESULT, N'비가동 이력 번호가 초과되었습니다.' AS ERR_MSG;
+                RETURN;
+            END;
+
+            SET @P_Downtime_ID = 'D' + @DateKey + RIGHT('000' + CONVERT(VARCHAR(3), @NextNo), 3);
+        END;
+
+        MERGE INTO dbo.TB_DOWNTIME WITH (HOLDLOCK) AS T
+        USING (SELECT @P_Downtime_ID AS Downtime_ID) AS S
+        ON T.Downtime_ID = S.Downtime_ID
+        WHEN MATCHED THEN
+            UPDATE SET
+                WO_NO = @P_WO_NO,
+                Equipment_ID = @P_Equipment_ID,
+                Lot_NO = @P_Lot_NO,
+                Downtime_Plan_YN = @P_Downtime_Plan_YN,
+                Downtime_Type_CD = @P_Downtime_Type_CD,
+                Period_Type_CD = @P_Period_Type_CD,
+                Start_Plan_DT = @P_Start_DT,
+                End_Plan_DT = @P_End_DT,
+                Downtime_Min = DATEDIFF(MINUTE, @P_Start_DT, @P_End_DT),
+                Description = @P_Description,
+                Use_YN = 'Y',
+                Modified_By = @P_Login_ID,
+                Modified_DT = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN
+            INSERT (
+                Downtime_ID, WO_NO, Equipment_ID, Lot_NO,
+                Downtime_Plan_YN, Downtime_Type_CD, Period_Type_CD,
+                Start_Plan_DT, End_Plan_DT, Downtime_Min, Is_Auto_Generated,
+                Use_YN, Description, Created_By, Created_DT
+            )
+            VALUES (
+                @P_Downtime_ID, @P_WO_NO, @P_Equipment_ID, @P_Lot_NO,
+                @P_Downtime_Plan_YN, @P_Downtime_Type_CD, @P_Period_Type_CD,
+                @P_Start_DT, @P_End_DT, DATEDIFF(MINUTE, @P_Start_DT, @P_End_DT), 'N',
+                'Y', @P_Description, @P_Login_ID, SYSUTCDATETIME()
+            );
+
+        COMMIT TRANSACTION;
+        SELECT 'OK' AS RESULT, @P_Downtime_ID AS Downtime_ID,
+               N'비가동 이력이 저장되었습니다.' AS Message;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
 -- ============================================================================
 -- 공통 코드 / 마스터 데이터 수신 프로시저
 -- ============================================================================
@@ -838,6 +2405,17 @@ BEGIN
     BEGIN TRY
         IF NOT EXISTS (
             SELECT 1
+              FROM dbo.TB_LINE
+             WHERE Line_ID = @P_Line_NO
+               AND Use_YN = 'Y'
+        )
+        BEGIN
+            SELECT 'NG' AS RESULT, N'사용 가능한 소속 라인이 없습니다.' AS ERR_MSG;
+            RETURN;
+        END
+
+        IF NOT EXISTS (
+            SELECT 1
               FROM dbo.TB_PROCESS
              WHERE Process_CD = @P_Process_CD
                AND Use_YN = 'Y'
@@ -884,6 +2462,90 @@ END;
 GO
 
 -------------------------------------------------------------------------------
+-- 라인 마스터 조회 (USP_GET_LINE)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_GET_LINE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_LINE;
+GO
+CREATE PROCEDURE dbo.USP_GET_LINE
+    @P_Keyword VARCHAR(50) = '',
+    @P_Use_YN CHAR(1) = ''
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT  Line_ID,
+            Line_NO,
+            Line_NM,
+            Plant_CD,
+            Line_Type,
+            Use_YN,
+            Description
+      FROM dbo.TB_LINE
+     WHERE (ISNULL(@P_Keyword, '') = ''
+            OR Line_ID LIKE '%' + @P_Keyword + '%'
+            OR Line_NM LIKE '%' + @P_Keyword + '%')
+       AND (ISNULL(@P_Use_YN, '') = '' OR Use_YN = @P_Use_YN)
+     ORDER BY Line_NO, Line_ID;
+END;
+GO
+
+-------------------------------------------------------------------------------
+-- 라인 마스터 등록/수정 (USP_SET_LINE)
+-------------------------------------------------------------------------------
+IF OBJECT_ID('dbo.USP_SET_LINE', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_SET_LINE;
+GO
+CREATE PROCEDURE dbo.USP_SET_LINE
+    @P_Line_ID VARCHAR(10),
+    @P_Line_NO INT,
+    @P_Line_NM VARCHAR(20),
+    @P_Plant_CD VARCHAR(10) = NULL,
+    @P_Line_Type VARCHAR(10),
+    @P_Use_YN CHAR(1),
+    @P_Description VARCHAR(50) = NULL,
+    @P_Login_ID VARCHAR(10) = 'SYSTEM'
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+          FROM dbo.TB_LINE
+         WHERE Line_NO = @P_Line_NO
+           AND Line_ID <> @P_Line_ID
+    )
+    BEGIN
+        SELECT 'NG' AS RESULT, N'이미 등록된 라인 번호입니다.' AS ERR_MSG;
+        RETURN;
+    END;
+
+    MERGE INTO dbo.TB_LINE WITH (HOLDLOCK) AS T
+    USING (SELECT @P_Line_ID AS Line_ID) AS S
+    ON T.Line_ID = S.Line_ID
+    WHEN MATCHED THEN
+        UPDATE SET
+            Line_NO = @P_Line_NO,
+            Line_NM = @P_Line_NM,
+            Plant_CD = @P_Plant_CD,
+            Line_Type = @P_Line_Type,
+            Use_YN = @P_Use_YN,
+            Description = @P_Description,
+            Modified_By = @P_Login_ID,
+            Modified_DT = SYSUTCDATETIME()
+    WHEN NOT MATCHED THEN
+        INSERT (
+            Line_ID, Line_NO, Line_NM, Plant_CD, Line_Type,
+            Use_YN, Description, Created_By, Created_DT
+        )
+        VALUES (
+            @P_Line_ID, @P_Line_NO, @P_Line_NM, @P_Plant_CD, @P_Line_Type,
+            @P_Use_YN, @P_Description, @P_Login_ID, SYSUTCDATETIME()
+        );
+
+    SELECT 'OK' AS RESULT, N'라인 정보가 저장되었습니다.' AS Message;
+END;
+GO
+
+-------------------------------------------------------------------------------
 -- 설비 마스터 조회 (USP_GET_EQUIPMENT)
 -------------------------------------------------------------------------------
 IF OBJECT_ID('dbo.USP_GET_EQUIPMENT', 'P') IS NOT NULL DROP PROCEDURE dbo.USP_GET_EQUIPMENT;
@@ -919,8 +2581,10 @@ CREATE PROCEDURE dbo.USP_SET_WORK_ORDER
     @P_WO_NO            VARCHAR(20) = '',
     @P_Model_CD         VARCHAR(20),
     @P_Plan_QTY         INT,
+    @P_Shift_Type_CD    VARCHAR(10) = 'DAY',
     @P_Start_Plan_DT    DATETIME2(0),
     @P_End_Plan_DT      DATETIME2(0),
+    @P_Plan_Time        INT,
     @P_Source_Type_CD   VARCHAR(10) = 'MANUAL',
     @P_Ext_Order_NO     VARCHAR(20) = NULL,
     @P_Approve_DT       DATETIME2(0) = NULL,
@@ -972,8 +2636,10 @@ BEGIN
                 Source_Type_CD  = @P_Source_Type_CD,
                 Ext_Order_NO    = ISNULL(@P_Ext_Order_NO, ''),
                 Plan_QTY        = @P_Plan_QTY,
+                Shift_Type_CD   = @P_Shift_Type_CD,
                 Start_Plan_DT   = @P_Start_Plan_DT,
                 End_Plan_DT     = @P_End_Plan_DT,
+                Plan_Time       = @P_Plan_Time,
                 Approve_DT      = @P_Approve_DT,
                 Release_DT      = @P_Release_DT,
                 Status_CD       = ISNULL(NULLIF(@P_Status_CD, ''), T.Status_CD),
@@ -985,8 +2651,8 @@ BEGIN
                 Modified_By     = @P_Login_ID,
                 Modified_DT     = SYSUTCDATETIME()
         WHEN NOT MATCHED THEN
-            INSERT (WO_NO, Model_CD, Source_Type_CD, Ext_Order_NO, Plan_QTY, Start_Plan_DT, End_Plan_DT, Approve_DT, Release_DT, Status_CD, Good_QTY, Defect_QTY, Completion_QTY, Description, Use_YN, Created_By, Created_DT)
-            VALUES (@Target_WO_NO, @P_Model_CD, @P_Source_Type_CD, ISNULL(@P_Ext_Order_NO, ''), @P_Plan_QTY, @P_Start_Plan_DT, @P_End_Plan_DT, NULL, NULL, 'REG', 0, 0, 0, @P_Description, @P_Use_YN, @P_Login_ID, SYSUTCDATETIME());
+            INSERT (WO_NO, Model_CD, Source_Type_CD, Ext_Order_NO, Plan_QTY, Shift_Type_CD, Start_Plan_DT, End_Plan_DT, Plan_Time, Approve_DT, Release_DT, Status_CD, Good_QTY, Defect_QTY, Completion_QTY, Description, Use_YN, Created_By, Created_DT)
+            VALUES (@Target_WO_NO, @P_Model_CD, @P_Source_Type_CD, ISNULL(@P_Ext_Order_NO, ''), @P_Plan_QTY, @P_Shift_Type_CD, @P_Start_Plan_DT, @P_End_Plan_DT, @P_Plan_Time, NULL, NULL, 'REG', 0, 0, 0, @P_Description, @P_Use_YN, @P_Login_ID, SYSUTCDATETIME());
     
         COMMIT TRANSACTION;
 
@@ -1017,8 +2683,10 @@ BEGIN
         SELECT  W.WO_NO, W.Model_CD, M.Model_NM,
                 W.Source_Type_CD, ISNULL(C_REG.Name, W.Source_Type_CD) AS Source_Type_NM,
                 W.Ext_Order_NO, W.Plan_QTY,
+                W.Shift_Type_CD,
                 CONVERT(VARCHAR(19), W.Start_Plan_DT, 120) AS Start_Plan_DT,
                 CONVERT(VARCHAR(19), W.End_Plan_DT, 120) AS End_Plan_DT,
+                W.Plan_Time,
                 CONVERT(VARCHAR(19), W.Release_DT, 120) AS Release_DT,
                 W.Status_CD, ISNULL(C_STA.Name, W.Status_CD) AS Status_NM,
                 ISNULL(W.Good_QTY, 0) AS Good_QTY,
@@ -1199,6 +2867,11 @@ BEGIN
         IF @First_Proc IS NULL
             THROW 51005, N'해당 라우팅에 등록된 활성 공정 상세 정보가 없습니다.', 1;
 
+        EXEC dbo.USP_EXPAND_WORK_ORDER_DOWNTIME
+            @P_WO_NO = @P_WO_NO,
+            @P_Route_ID = @Route_ID,
+            @P_Login_ID = @P_Login_ID;
+
         DECLARE @Unit_Size   INT = CASE WHEN ISNULL(@P_Lot_Size, 0) <= 0 THEN @Plan_QTY ELSE @P_Lot_Size END;
         DECLARE @Remain_Qty  INT = @Plan_QTY;
         DECLARE @Current_Qty INT;
@@ -1223,7 +2896,7 @@ BEGIN
             ) VALUES (
                 @New_Lot_NO, @P_WO_NO, @Current_Qty,
                 @Start_Plan_DT, @End_Plan_DT, 0, 0, 0,
-                'REG', 'Y', @P_Login_ID, SYSUTCDATETIME()
+                'CFM', 'Y', @P_Login_ID, SYSUTCDATETIME()
             );
 
             SET @Remain_Qty = @Remain_Qty - @Current_Qty;
@@ -1719,6 +3392,18 @@ BEGIN
             SELECT 'NG' AS RESULT, N'라우팅 상세 필수 값이 유효하지 않습니다.' AS ERR_MSG;
             RETURN;
         END
+
+        IF NOT EXISTS (
+            SELECT 1
+              FROM dbo.TB_LINE
+             WHERE Line_ID = @P_Line_NO
+               AND Use_YN = 'Y'
+        )
+        BEGIN
+            ROLLBACK TRANSACTION;
+            SELECT 'NG' AS RESULT, N'사용 가능한 생산라인을 선택해 주세요.' AS ERR_MSG;
+            RETURN;
+        END;
 
         IF @P_Original_Sequence_NO IS NOT NULL
            AND NULLIF(LTRIM(RTRIM(@P_Original_Line_NO)), '') IS NOT NULL
@@ -3070,7 +4755,7 @@ BEGIN
           FROM dbo.TB_LOT_MASTER AS L
          WHERE L.Lot_NO = @Lot_NO AND L.WO_NO = @WO_NO AND L.Use_YN = 'Y';
 
-        IF ISNULL(@Lot_Status, '') NOT IN ('REG', 'PRD')
+        IF ISNULL(@Lot_Status, '') NOT IN ('CFM', 'PRD')
         BEGIN
             SELECT 'NG' AS RESULT, '54008' AS ECODE, @P_Product_ID AS Product_ID,
                    @P_Process_CD AS Process_CD, @WO_NO AS WO_NO, @Lot_NO AS Lot_NO,
@@ -3431,7 +5116,7 @@ BEGIN
                Modified_DT = @Now
          WHERE Lot_NO = @P_Lot_NO
            AND WO_NO = @P_WO_NO
-           AND Status_CD = 'REG';
+           AND Status_CD = 'CFM';
 
         SET @Inspection_ID = COALESCE(
             @Previous_Inspection_ID,
@@ -3486,16 +5171,16 @@ BEGIN
                AND Inspection_ID = @Inspection_ID;
         END
 
-        --INSERT INTO dbo.TB_PROCESS_EXECUTION (
-        --    Request_ID, Request_Hash, Inspection_ID, Product_ID, WO_NO, Lot_NO,
-        --    Process_ID, Equipment_ID, Worker_ID, Start_DT, End_DT, Result_CD,
-        --    Error_CD, Created_By
-        --)
-        --VALUES (
-        --    @Request_ID, @Request_Hash, @Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO,
-        --    @P_Process_CD, JSON_VALUE(@JsonInput, '$.Equipment_ID'), @P_User_ID,
-        --    @Start_DT, @Finished_DT, @P_Result_CD, @P_Error_CD, @P_User_ID
-        --);
+        INSERT INTO dbo.TB_PROCESS_EXECUTION (
+            Request_ID, Request_Hash, Inspection_ID, Product_ID, WO_NO, Lot_NO,
+            Process_ID, Equipment_ID, Worker_ID, Start_DT, End_DT, Result_CD,
+            Error_CD, Created_By
+        )
+        VALUES (
+            @Request_ID, @Request_Hash, @Inspection_ID, @P_Product_ID, @P_WO_NO, @P_Lot_NO,
+            @P_Process_CD, JSON_VALUE(@JsonInput, '$.Equipment_ID'), @P_User_ID,
+            @Start_DT, @Finished_DT, @P_Result_CD, @P_Error_CD, @P_User_ID
+        );
 
         SET @Execution_ID = CONVERT(BIGINT, SCOPE_IDENTITY());
 

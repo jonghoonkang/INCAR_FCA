@@ -58,6 +58,7 @@ BEGIN TRY
     DELETE FROM dbo.TB_PACKING WHERE Product_ID LIKE @Batch_ID + '-%';
 
     DELETE FROM dbo.TB_PRODUCT_MASTER WHERE Product_ID LIKE @Batch_ID + '-%';
+    DELETE FROM dbo.TB_DOWNTIME WHERE WO_NO LIKE 'WO-' + @Batch_ID + '-%';
     DELETE FROM dbo.TB_LOT_MASTER WHERE Lot_NO LIKE 'LOT-' + @Batch_ID + '-%';
     DELETE FROM dbo.TB_WORK_ORDER WHERE WO_NO LIKE 'WO-' + @Batch_ID + '-%';
 
@@ -290,7 +291,8 @@ BEGIN TRY
     -- -----------------------------------------------------------------------
     INSERT INTO dbo.TB_WORK_ORDER (
         WO_NO, Model_CD, Source_Type_CD, Ext_Order_NO,
-        Plan_QTY, Start_Plan_DT, End_Plan_DT, Approve_DT, Release_DT,
+        Plan_QTY, Shift_Type_CD, Start_Plan_DT, End_Plan_DT, Plan_Time,
+        Approve_DT, Release_DT,
         Status_CD, Good_QTY, Defect_QTY, Completion_QTY,
         Use_YN, Created_By, Created_DT, Description
     )
@@ -300,8 +302,16 @@ BEGIN TRY
         'MANUAL',
         CONCAT('ORD-', @Batch_ID, '-', RIGHT('0000' + CAST(N.Number AS VARCHAR(4)), 4)),
         CASE WHEN N.Number IN (7, 8) THEN 200 ELSE 100 END,
-        DATEADD(DAY, -2 + N.Number, @Plan_Start),
-        DATEADD(DAY, -1 + N.Number, @Plan_End),
+        CASE WHEN N.Number % 2 = 1 THEN 'DAY' ELSE 'NIGHT' END,
+        CASE WHEN N.Number % 2 = 1
+            THEN DATEADD(HOUR, 9, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, N.Number - 8, @Today))))
+            ELSE DATEADD(HOUR, 21, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, N.Number - 8, @Today))))
+        END,
+        CASE WHEN N.Number % 2 = 1
+            THEN DATEADD(HOUR, 18, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, N.Number - 8, @Today))))
+            ELSE DATEADD(HOUR, 7, DATEADD(DAY, 1, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, N.Number - 8, @Today)))))
+        END,
+        CASE WHEN N.Number % 2 = 1 THEN 540 ELSE 600 END,
         CASE WHEN N.Number <= 9 THEN DATEADD(HOUR, -12, @Today) ELSE NULL END,
         CASE WHEN N.Number <= 8 THEN DATEADD(HOUR, -10, @Today) ELSE NULL END,
         CASE
@@ -342,8 +352,14 @@ BEGIN TRY
         W.Lot_NO,
         W.WO_NO,
         100,
-        DATEADD(DAY, -2 + W.Number, @Plan_Start),
-        DATEADD(DAY, -1 + W.Number, @Plan_End),
+        CASE WHEN W.Number % 2 = 1
+            THEN DATEADD(HOUR, 9, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, W.Number - 8, @Today))))
+            ELSE DATEADD(HOUR, 21, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, W.Number - 8, @Today))))
+        END,
+        CASE WHEN W.Number % 2 = 1
+            THEN DATEADD(HOUR, 18, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, W.Number - 8, @Today))))
+            ELSE DATEADD(HOUR, 7, DATEADD(DAY, 1, CONVERT(DATETIME2(0), CONVERT(DATE, DATEADD(DAY, W.Number - 8, @Today)))))
+        END,
         CASE
             WHEN W.Number <= 6 THEN 90
             WHEN W.Number IN (7, 8) THEN 90
@@ -362,7 +378,7 @@ BEGIN TRY
         CASE
             WHEN W.Number <= 6 THEN 'CC'
             WHEN W.Number <= 8 THEN 'PRD'
-            ELSE 'REG'
+            ELSE 'CFM'
         END,
         'Y',
         'SAMPLE',
@@ -382,6 +398,36 @@ BEGIN TRY
               ('LOT-SAMP-1000-0802', 'WO-SAMP-1000-0008', 8),
               ('LOT-SAMP-1000-0009', 'WO-SAMP-1000-0009', 9)
       ) AS W(Lot_NO, WO_NO, Number);
+
+    DECLARE @Sample_WO_NO VARCHAR(20);
+    DECLARE @Sample_Route_ID VARCHAR(20);
+    DECLARE Sample_Work_Order_Cursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT WO.WO_NO, R.Route_ID
+          FROM dbo.TB_WORK_ORDER WO
+          OUTER APPLY (
+              SELECT TOP (1) PR.Route_ID
+                FROM dbo.TB_PROCESS_ROUTE PR
+               WHERE PR.Model_CD = WO.Model_CD
+                 AND PR.Use_YN = 'Y'
+                 AND PR.Effective_From_DT <= WO.End_Plan_DT
+                 AND (PR.Effective_To_DT IS NULL OR PR.Effective_To_DT >= WO.Start_Plan_DT)
+               ORDER BY PR.Effective_From_DT DESC, PR.Route_ID
+          ) R
+         WHERE WO.WO_NO LIKE 'WO-' + @Batch_ID + '-%'
+           AND WO.Status_CD IN ('CFM', 'PRD', 'CC');
+
+    OPEN Sample_Work_Order_Cursor;
+    FETCH NEXT FROM Sample_Work_Order_Cursor INTO @Sample_WO_NO, @Sample_Route_ID;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        EXEC dbo.USP_EXPAND_WORK_ORDER_DOWNTIME
+            @P_WO_NO = @Sample_WO_NO,
+            @P_Route_ID = @Sample_Route_ID,
+            @P_Login_ID = 'SAMPLE';
+        FETCH NEXT FROM Sample_Work_Order_Cursor INTO @Sample_WO_NO, @Sample_Route_ID;
+    END;
+    CLOSE Sample_Work_Order_Cursor;
+    DEALLOCATE Sample_Work_Order_Cursor;
 
     -- -----------------------------------------------------------------------
     -- 4. 1,000 products:
@@ -457,11 +503,10 @@ BEGIN TRY
             ELSE NULL
         END,
         CASE WHEN N.Number <= 800 THEN 'DONE' ELSE 'RUN' END,
-        T.Start_DT,
+        W.Start_DT,
         CASE
             WHEN N.Number <= 800
-                THEN CASE WHEN DATEADD(MINUTE, 24, T.Start_DT) > @Today
-                          THEN @Today ELSE DATEADD(MINUTE, 24, T.Start_DT) END
+                THEN DATEADD(SECOND, 110, W.Start_DT)
             ELSE NULL
         END
       FROM Numbers AS N
@@ -475,8 +520,38 @@ BEGIN TRY
           END
       )) AS D(Defect_CD)
       CROSS APPLY (VALUES (
-          DATEADD(SECOND, CONVERT(INT, @Available_Seconds * (N.Number - 1) / 1000), @Day_Start)
-      )) AS T(Start_DT);
+          CASE
+              WHEN N.Number <= 600 THEN CEILING(N.Number / 100.0)
+              WHEN N.Number <= 700 THEN 7
+              WHEN N.Number <= 800 THEN 8
+              WHEN N.Number <= 900 THEN 7
+              ELSE 8
+          END,
+          CASE
+              WHEN N.Number <= 600 THEN (N.Number - 1) % 100
+              WHEN N.Number <= 700 THEN N.Number - 601
+              WHEN N.Number <= 800 THEN N.Number - 701
+              WHEN N.Number <= 900 THEN N.Number - 701
+              ELSE N.Number - 901
+          END
+      )) AS S(Work_Order_NO, Product_Offset)
+      CROSS APPLY (VALUES (
+          DATEADD(
+              SECOND,
+              10 * S.Product_Offset,
+              DATEADD(
+                  HOUR,
+                  CASE WHEN S.Work_Order_NO % 2 = 1 THEN 9 ELSE 21 END,
+                  CONVERT(
+                      DATETIME2(0),
+                      CONVERT(
+                          DATE,
+                          DATEADD(DAY, S.Work_Order_NO - 8, @Today)
+                      )
+                  )
+              )
+          )
+      )) AS W(Start_DT);
 
     INSERT INTO dbo.TB_PRODUCT_MASTER (
         Inspection_ID, Product_ID, WO_NO, Lot_NO,
@@ -561,13 +636,12 @@ BEGIN TRY
         P.WO_NO,
         P.Lot_NO,
         M.Process_CD,
-        CONCAT('EQ-', RIGHT('000' + CAST(M.Sequence_NO AS VARCHAR(3)), 3)),
+        CONCAT('EQP-', RIGHT('000' + CAST(M.Sequence_NO AS VARCHAR(3)), 3)),
         CONCAT('OP-', RIGHT('00' + CAST((P.Product_NO % 4) + 1 AS VARCHAR(2)), 2)),
-        CASE WHEN T.Start_DT > @Today THEN @Today ELSE T.Start_DT END,
+        T.Start_DT,
         CASE
             WHEN M.Sequence_NO = P.Current_Step AND P.Process_State = 'RUN'
                 THEN NULL
-            WHEN T.End_DT > @Today THEN @Today
             ELSE T.End_DT
         END,
         CASE
@@ -582,12 +656,12 @@ BEGIN TRY
         1,
         'Y',
         'SAMPLE',
-        CASE WHEN T.Start_DT > @Today THEN @Today ELSE T.Start_DT END
+        T.Start_DT
       FROM #Products AS P
       JOIN #Process_Map AS M ON M.Sequence_NO <= P.Current_Step
       CROSS APPLY (VALUES (
-          DATEADD(SECOND, (M.Sequence_NO - 1) * 30, P.Start_DT),
-          DATEADD(SECOND, (M.Sequence_NO - 1) * 30 + 20, P.Start_DT)
+          DATEADD(SECOND, (M.Sequence_NO - 1) * 10, P.Start_DT),
+          DATEADD(SECOND, M.Sequence_NO * 10, P.Start_DT)
       )) AS T(Start_DT, End_DT);
 
     INSERT INTO dbo.TB_INSPECTION_RESULT (
